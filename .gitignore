@@ -15,6 +15,8 @@ __pycache__/
 *.pyc
 node_modules/
 .workbuddy/
+# 论文/实验数据不入库（禁止发布到公开 GitHub，2026-11-03 拍板）
+docs/thesis/
 # 历史备份文件不再入库（远端备份直接放 /tmp，不进仓库）
 *.bak
 *.bak_*

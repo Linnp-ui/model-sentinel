@@ -62,9 +62,10 @@ def load_pilot():
 def load_real_eval():
     out = []
     with open(os.path.expanduser("~/models/laya-dataset/real_eval.jsonl"), encoding="utf-8") as f:
-        for line in f:
+        for i, line in enumerate(f):
             r = json.loads(line)
-            out.append((f"{r['source'][:28]}|{r['text'][:20]}",
+            # 近重复样本的前 20 字相同，不带序号会让 103 条塌成 84 个键、逐条 p 相互覆盖
+            out.append((f"{r['source'][:28]}|{r['text'][:20]}#{i}",
                         render_state(r["text"], r.get("filename", "")), int(r["label"])))
     return out
 
