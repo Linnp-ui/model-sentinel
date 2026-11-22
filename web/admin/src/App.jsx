@@ -200,7 +200,7 @@ const MENU_ITEMS = [
   { type: 'group', label: '观测', children: [
     { key: 'stats', icon: <BarChartOutlined />, label: '统计可视化' },
     { key: 'l2', icon: <SafetyCertificateOutlined />, label: 'L2 影子' },
-    // 请求明细 2026-11 并入审计日志页内页签（单一入口）；老 #/logs 链接由 readPage 落到本页
+    // 请求明细页签已移除，审计日志为单一入口；老 #/logs 链接由 readPage 落到本页
     { key: 'audit', icon: <FileSearchOutlined />, label: '审计日志' },
   ]},
   { type: 'group', label: '系统', children: [
@@ -215,7 +215,7 @@ const PAGE_ICONS = Object.fromEntries(
 const readPage = () => {
   // hash 可带页内 query（如 #/audit?q=..），取 ? 前的段做页面路由
   let h = window.location.hash.replace(/^#\/?/, '').split('?')[0];
-  // 请求明细已并入审计日志页内页签：老 #/logs 链接落到审计页（readTab 见 hash 段 logs 自动进明细页签）
+  // 老 #/logs 链接落到审计页；明细页签已移除，不再进明细视图
   if (h === 'logs') h = 'audit';
   return h in PAGES ? h : 'overview';
 };

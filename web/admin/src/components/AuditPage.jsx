@@ -6,8 +6,7 @@ import { wideSticky, patchHashQuery, TABLE_X } from '../utils.js';
 import { Tip } from '../terms.jsx';
 
 
-// 页签态入 URL（#/audit?tab=logs，默认 audit）；兼容老 #/logs 链接
-// （App 路由已把它落到本页，首屏 hash 段仍是 logs）
+// 明细页签已移除：本页只有审计视图，恒返回 'audit'（老 #/logs 由 App 路由落到本页）。
 const readTab = () => 'audit';
 
 const { Text } = Typography;
@@ -144,18 +143,16 @@ export default function AuditPage() {
   });
   const [pageNo, setPageNo] = useState(1);
   const [tab, setTab] = useState(readTab);
-  // 明细表卡片的落位槽（item 2）：恒挂载（审计页签 display:none 而非卸载）——
-  // 若随页签卸载/重挂，切页那次 render 里 ref 未赋值，LogsPage 同帧同步渲染
-  // （lazy chunk 已缓存）会拿到 null 而把表渲染回外框里
+  // 明细表落位槽：历史遗留（LogsPage 已不再渲染，本槽恒隐藏），保留仅为兼容旧结构。
   const logsTableSlotRef = useRef(null);
   useEffect(() => {
-    // 外部改 hash（侧栏点「审计日志」、明细页签的「切回审计」链接）⇒ 重读页签
+    // 外部改 hash（侧栏点「审计日志」）⇒ 重读当前页签（恒为 audit）
     const onHash = () => setTab(readTab());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const writeUrl = (next) => {
-    // 只写审计页签参数，保留明细页签的 l_* 参数（两页签共用一条 URL，互不覆盖）
+    // 清理审计页参数后写入新值（l_* 等明细遗留参数一并清理）
     patchHashQuery((p) => {
       ['action', 'since', 'rule', 'q', 'model', 'ip', 'status', 'tab'].forEach((k) => p.delete(k));
       Object.entries(next).forEach(([k, v]) => { if (v) p.set(k, v); });
@@ -183,7 +180,7 @@ export default function AuditPage() {
   }, [pageNo]);
 
   useEffect(() => { load(); }, [load, f.since, f.action, f.rule, f.model, f.ip, f.status]);
-  // 替代原刷新按钮；明细页签不轮询审计（KPI/列表已隐藏，空转无意义）
+  // 替代原刷新按钮的静默轮询
   usePoll(() => { if (tab === 'audit') load(pageNo, true); });
 
   // 规则名清单拉取：失败时静默回退到内置映射（RULE_FILTER_NAMES），不影响筛选可用性
@@ -254,9 +251,8 @@ export default function AuditPage() {
   ];
 
   return (
-    /* 两个 item（2026-11）：item1 = 页签栏 +「其他」（筛选/KPI；明细页签 = 筛选）——
-       .audit-tabmerge 外框承接卡片边框/圆角，内部 Card 去边框；item2 =「审计日志」表/
-       明细表 = 独立普通卡片。明细表在 LogsPage 内，portal 进 logsTableSlot（外框外） */
+    /* 审计视图：.audit-tabmerge 外框承接卡片边框/圆角，内部 Card 去边框；
+       下方保留明细表落位槽（历史遗留，恒隐藏）及「审计日志」独立卡片。 */
     <>
     <div className="audit-tabmerge">
       <Space direction="vertical" style={{ width: '100%' }} size={0}>
@@ -310,7 +306,7 @@ export default function AuditPage() {
       ) : null}
       </Space>
     </div>
-    {/* item 2：「审计日志」表（独立卡片；明细页签时是 LogsPage portal 进来的表） */}
+    {/* 「审计日志」表（独立卡片） */}
     {tab === 'audit' && (
     <Card title="审计日志"
         extra={<Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)' }}>查为什么拦/转内网（规则 / L2 判定）；展开行带该请求耗时 / token</Text>}>
@@ -356,7 +352,7 @@ export default function AuditPage() {
 
       </Card>
     )}
-    {/* 明细表落位槽：恒挂载（审计页签隐藏），portal 目标在 render 时恒可用 */}
+    {/* 明细表落位槽（历史遗留，恒隐藏） */}
     <div ref={logsTableSlotRef} style={{ display: tab === 'logs' ? undefined : 'none' }} />
     </>
   );

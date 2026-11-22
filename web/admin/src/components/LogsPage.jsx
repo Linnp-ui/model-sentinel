@@ -8,12 +8,11 @@ import { ACTION_INFO } from '../ruleNames.jsx';
 
 const { Text } = Typography;
 
-// 请求明细（审计日志页内页签，2026-11 菜单合并为单一入口；原 #/logs 链接由审计页兼容）。
-// 明细库（request_log）：统计/建议引擎的数据源，与审计页签的 5000 条热窗
+// 请求明细：原审计日志页内页签，2026-11 页签已移除，本组件已不再被路由渲染。
+// 明细库（request_log）：统计/建议引擎的数据源，与审计页的 5000 条热窗
 // 是**两套存储**——这里查的是 MySQL 明细全量（含延迟/token 分解），无内容字段、不可展开。
-// 筛选态入 URL（#/audit?tab=logs&l_hours=..&l_key=..&l_model=..&l_action=..&l_status=..）：
-// 刷新留条件、可分享。l_ 前缀 = 本页签自有参数（避免与审计页签的 action/model 同名撞值）；
-// 读取时兼容旧 #/logs 的裸参数（hours/key_name/key/model/action/status_code）。
+// 筛选态入 URL（l_hours/l_key/l_model/l_action/l_status），刷新留条件、可分享。
+// l_ 前缀为历史命名；读取时兼容旧 #/logs 的裸参数（hours/key_name/key/model/action/status_code）。
 const F_URL = { hours: 'l_hours', key_name: 'l_key', model: 'l_model', action: 'l_action', status_code: 'l_status' };
 const LEGACY = { hours: 'hours', key_name: 'key_name', model: 'model', action: 'action', status_code: 'status_code' };
 const LOG_ACTIONS = [
@@ -77,7 +76,7 @@ export default function LogsPage({ tableSlotRef }) {
   }, []);
   useEffect(() => { loadFacets(f.hours); }, [f.hours, loadFacets]);
   const writeUrl = (next) => {
-    // 只写本页签的 l_* 参数 + tab=logs，保留审计页签参数（patchHashQuery 合并语义）
+    // 写入明细的 l_* 参数 + tab=logs（历史路由标识；patchHashQuery 合并语义）
     patchHashQuery((p) => {
       p.set('tab', 'logs');
       Object.entries(F_URL).forEach(([k, urlK]) => { if (next[k]) p.set(urlK, next[k]); else p.delete(urlK); });
@@ -116,7 +115,7 @@ export default function LogsPage({ tableSlotRef }) {
     <Card title={<><DatabaseOutlined /> 请求明细（90 天）</>}
       extra={
         <Space wrap>
-          <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)' }}>查调用耗时 / token / 成本（90 天全量）；查为什么拦/转内网 <a onClick={() => { window.location.hash = '/audit'; }}>切「审计日志」页签</a></Text>
+          <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)' }}>查调用耗时 / token / 成本（90 天全量）；查为什么拦/转内网 <a onClick={() => { window.location.hash = '/audit'; }}>切「审计日志」</a></Text>
         </Space>
       }>
       <Table className="tbl-logs" rowKey="id" columns={cols} dataSource={data?.items || []} loading={loading} size="small"
