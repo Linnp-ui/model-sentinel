@@ -1,4 +1,4 @@
-"""laya 版本对比：v33(旧论文基线) / v34(现役) 同管线评测。
+"""laya 版本对比：v33(旧论文基线) / v34(前序基线) / v37(现役) 同管线评测。
 
 用法: CUDA_VISIBLE_DEVICES=6 ~/venvs/laya/bin/python scripts/eval_laya_version_compare.py
 输出: docs/thesis/laya-version-compare.json
@@ -49,13 +49,13 @@ Q2 = {
 
 MODELS = [
     ("v33（10-29 论文基线期）", "/home/your-user/models/laya-finetuned-confidential-v33"),
-    ("v34（现役）", "/home/your-user/models/laya-finetuned-confidential-v34"),
+    ("v34（前序基线）", "/home/your-user/models/laya-finetuned-confidential-v34"),
     # v35 训练停在 epoch 3/4（checkpoint_meta），缺顶层 final save——其补完训练即 v36
     # （epoch 4/4，11-03），参评的是 v36。
     ("v36（11-02 新数据重训补完）", "/home/your-user/models/laya-finetuned-confidential-v36"),
     # v37：11-05 重训（4/4 epoch，4.97h，独立从头训非续 v36），新增近重复样板样本
     #（样本特征见 18-real-eval-review 错误归因）
-    ("v37（11-05 近重复样板重训）", "/home/your-user/models/laya-finetuned-confidential-v37"),
+    ("v37（现役，11-05 近重复样板重训）", "/home/your-user/models/laya-finetuned-confidential-v37"),
 ]
 
 def render(text, filename=""):

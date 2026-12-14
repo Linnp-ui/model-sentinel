@@ -1,6 +1,6 @@
 """L2 判定阈值扫描（论文 表 6-12：0.7 选型依据）。
 
-纯 CPU 重算，不跑模型：读现役 v34 的逐条 p 值
+纯 CPU 重算，不跑模型：读前序基线 v34 的逐条 p 值
 （docs/thesis/eval/l2-candidate-laya-v34-referee.json，2026-11-05 实跑落盘），
 在 T ∈ 0.5–0.9 上重算 仅L2 / 级联（含会话粘性，口径同 pilot_metrics）/
 real_eval acc。干净 161 口径的 23 条剔除按 build_laya_dataset

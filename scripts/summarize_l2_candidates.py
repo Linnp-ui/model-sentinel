@@ -2,7 +2,7 @@
 
 行源：
 - eval/l2-candidate-*.json（本实验新跑：laya base 零样本 / Jev-Style 零样本与微调）
-- laya-version-compare.json["models"]["v34（现役）"]（现役 laya v34 微调）
+- laya-version-compare.json["models"]["v34（前序基线）"]（前序基线 laya v34 微调）
 - qwen-prompt-ab.json["base"]（生产 qwen 零样本，10-29/11-02 同口径复跑）
 
 用法: .venv/bin/python scripts/summarize_l2_candidates.py [更多 l2-candidate-*.json …]
@@ -41,8 +41,8 @@ def main():
                         d["pilot_l2_only"], d["pilot_cascade"],
                         {"acc7": real7} if real7 is not None else None, probes))
     vc = json.load(open(os.path.join(ROOT, "docs/thesis/laya-version-compare.json")))
-    v34 = vc["models"].get("v34（现役）") or next(iter(vc["models"].values()))
-    rows.append(row("laya v34 微调（现役）", "laya-finetuned-confidential-v34",
+    v34 = vc["models"].get("v34（前序基线）") or next(iter(vc["models"].values()))
+    rows.append(row("laya v34 微调（前序基线）", "laya-finetuned-confidential-v34",
                     v34["pilot_l2_only"], v34["pilot_cascade"],
                     {"acc7": v34["real_eval"]["acc7"]}, v34["probes"]["acc7"]))
     qa = json.load(open(os.path.join(ROOT, "docs/thesis/qwen-prompt-ab.json")))
