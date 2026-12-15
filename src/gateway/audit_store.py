@@ -636,7 +636,29 @@ class AuditStore:
                     action: Optional[str] = None, rule: Optional[str] = None,
                     type_: Optional[str] = None, limit: int = 5000) -> List[dict]:
         if self._mysql_cfg is None:
-            return []
+            # 无 MySQL 时回退内存/Redis 审计（本地开发/内存模式也能出统计）
+            rows = self.tail(max(limit, 5000))
+            out = []
+            for r in rows:
+                ts = str(r.get("ts") or r.get("time") or "")
+                if since or until:
+                    try:
+                        dt = datetime.strptime(ts[:19], "%Y-%m-%d %H:%M:%S")
+                    except Exception:
+                        dt = None
+                    if dt is not None:
+                        if since and dt < since:
+                            continue
+                        if until and dt > until:
+                            continue
+                if action and str(r.get("action") or "") != action:
+                    continue
+                if rule and str(r.get("rule") or "") != rule:
+                    continue
+                if type_ and str(r.get("type") or "") != type_:
+                    continue
+                out.append(r)
+            return out[-limit:]
         return _MySQLWriter.query(self._mysql_cfg, since, until, action, rule, type_, limit)
 
     def count_mysql(self, since: Optional[datetime] = None, until: Optional[datetime] = None,

@@ -1,7 +1,7 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
-import { Table, Button, Input, InputNumber, Modal, Form, Select, Tag, Space, message, Popconfirm, Typography, Alert, Card, Slider, Checkbox, Tooltip, Radio, Switch } from 'antd';
-import { RobotOutlined, DeleteOutlined, LockOutlined } from '@ant-design/icons';
-import { api, errText, usePoll } from '../api.js';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { Table, Button, Input, InputNumber, Modal, Form, Select, Tag, Space, Popconfirm, Typography, Alert, Card, Slider, Checkbox, Tooltip, Radio, Switch, Segmented } from 'antd';
+import { RobotOutlined, DeleteOutlined, LockOutlined, SearchOutlined } from '@ant-design/icons';
+import { api, errText, message, modal, usePoll } from '../api.js';
 import { L2PromptsSection } from './ModelPolicyPage.jsx';
 import { wideSticky, TABLE_X, mergeAiRows } from '../utils.js';
 import { Tip } from '../terms.jsx';
@@ -137,6 +137,8 @@ function L2RulesCard() {
 export default function RulesPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [actionFilter, setActionFilter] = useState('all');
+  const [ruleQuery, setRuleQuery] = useState('');
   const l2RulesRef = useRef(null);
   const focus = new URLSearchParams((window.location.hash.split('?')[1] || '')).get('focus');
   const [modalOpen, setModalOpen] = useState(false);
@@ -588,7 +590,7 @@ export default function RulesPage() {
   // 关弹窗（取消/X/ESC）走这里：改过就确认一次，防静默丢草稿
   const requestClose = () => {
     if (editDirtyRef.current) {
-      Modal.confirm({
+      modal.confirm({
         title: '放弃未保存的修改？',
         content: '弹窗里的规则内容还没保存，关闭后不会保留。',
         okText: '放弃修改', okButtonProps: { danger: true }, cancelText: '继续编辑',
@@ -632,6 +634,26 @@ export default function RulesPage() {
       ) },
   ];
 
+  const actionCounts = useMemo(() => {
+    const c = { all: items.length, block: 0, route_local: 0, redact: 0, allow: 0 };
+    for (const r of items) {
+      if (r.action in c) c[r.action]++;
+    }
+    return c;
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    const q = ruleQuery.trim().toLowerCase();
+    return items.filter((r) => {
+      if (actionFilter !== 'all' && r.action !== actionFilter) return false;
+      if (q) {
+        const hay = `${r.name || ''} ${r.description || ''} ${r.action || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [items, actionFilter, ruleQuery]);
+
   return (
     <Space direction="vertical" style={{ width: '100%' }} size="middle">
       <Card title={<>L1 规则<Tip term="l1" /></>} extra={
@@ -639,7 +661,30 @@ export default function RulesPage() {
           <Button type="primary" onClick={() => openEdit(null)}>新增规则</Button>
         </Space>
       }>
-        <Table rowKey="name" className="tbl-l1" columns={cols} dataSource={items} loading={loading} size="small"
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 'var(--gw-sp-12)', flexWrap: 'wrap' }}>
+          <Segmented
+            size="small"
+            value={actionFilter}
+            onChange={setActionFilter}
+            options={[
+              { value: 'all', label: `全部 (${actionCounts.all})` },
+              { value: 'block', label: `拦截 (${actionCounts.block})` },
+              { value: 'route_local', label: `转内网 (${actionCounts.route_local})` },
+              { value: 'redact', label: `脱敏 (${actionCounts.redact})` },
+              { value: 'allow', label: `放行 (${actionCounts.allow})` },
+            ]}
+          />
+          <Input
+            allowClear
+            size="small"
+            prefix={<SearchOutlined />}
+            placeholder="按规则名 / 说明过滤…"
+            value={ruleQuery}
+            onChange={(e) => setRuleQuery(e.target.value)}
+            style={{ width: 240 }}
+          />
+        </div>
+        <Table rowKey="name" className="tbl-l1" columns={cols} dataSource={filteredItems} loading={loading} size="small"
           scroll={{ x: TABLE_X }}
           sticky={wideSticky()}
           tableLayout="fixed"
@@ -725,7 +770,7 @@ export default function RulesPage() {
       </Modal>
 
       <Modal title={editing ? `编辑规则：${editing}` : '新增规则'} open={modalOpen}
-        destroyOnClose onOk={submit} onCancel={requestClose} width={680}>
+        destroyOnHidden onOk={submit} onCancel={requestClose} width={680}>
         <Form form={form} layout="vertical" onValuesChange={onFormValuesChange}>
           <Space style={{ width: '100%' }} size="middle">
             <Form.Item name="name" label="规则名" rules={[{ required: true }]} htmlFor="rule-name">
@@ -808,7 +853,7 @@ export default function RulesPage() {
                     {scopeOptions.map((o) => {
                       const on = aiScopes.includes(o.value);
                       return (
-                        <Tooltip key={o.value} title={o.title} overlayStyle={{ maxWidth: 400 }}>
+                        <Tooltip key={o.value} title={o.title} styles={{ root: { maxWidth: 400 } }}>
                           <div className="sc-opt"
                             onClick={() => {
                               setAiScopes((c) => (on ? c.filter((x) => x !== o.value) : [...c, o.value]));

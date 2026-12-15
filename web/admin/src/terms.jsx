@@ -72,7 +72,7 @@ export const G = {
 
 // 术语旁的问号图标：悬停（或点按）看解释
 export const Tip = ({ term, text, style }) => (
-  <Tooltip title={text || G[term] || ''} overlayStyle={{ maxWidth: 380 }}>
+  <Tooltip title={text || G[term] || ''} styles={{ root: { maxWidth: 380 } }}>
     <QuestionCircleOutlined role="img" aria-label="术语说明"
       style={{ color: 'var(--gw-faint)', fontSize: 'var(--gw-fs-12)', marginInlineStart: 'var(--gw-sp-4)', verticalAlign: 'baseline', cursor: 'help', ...style }} />
   </Tooltip>

@@ -1,10 +1,11 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Space, Tag, message, Card, Statistic, Select, Alert, Tooltip, Typography, Row, Col, Spin } from 'antd';
-import { ruleZh, RuleZh } from './ruleNames.jsx';
+import { Space, Card, Statistic, Select, Alert, Tooltip, Typography, Row, Col, Spin } from 'antd';
+import { ruleZh } from './ruleNames.jsx';
 import MetricsSection from './components/MetricsSection.jsx';
-import { api, errText, RANGES, usePoll } from './api.js';
+import { api, errText, message, RANGES, usePoll } from './api.js';
 import { Tip } from './terms.jsx';
+import { CountUp, ContextMeter } from './components/reactbits/index.js';
 
 const { Text } = Typography;
 
@@ -52,7 +53,7 @@ function BillDailyBars({ daily }) {
   }, []);
   // host div 两种状态都渲染（ref/RO 跨空↔有数据不丢）
   if (!daily || !daily.length) return (
-    <div ref={hostRef} style={{ overflowX: 'auto' }}>
+    <div ref={hostRef} style={{ overflowX: 'hidden' }}>
       <div style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Text type="secondary">暂无数据</Text></div>
     </div>
   );
@@ -60,7 +61,7 @@ function BillDailyBars({ daily }) {
   daily.forEach((r) => { byDay[r.day] = (byDay[r.day] || 0) + (r.cost || 0); });
   const days = Object.keys(byDay).sort();
   const vals = days.map((d) => byDay[d]);
-  const W = Math.max(w || 900, days.length > 10 ? days.length * 38 : 0), H = 220, padL = 48, padR = 10, padT = 24, padB = 26;
+  const W = Math.max(w || 640, 320), H = 220, padL = 48, padR = 10, padT = 24, padB = 26;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const maxV = Math.max(0.0001, ...vals);
   const slot = plotW / days.length;
@@ -68,7 +69,7 @@ function BillDailyBars({ daily }) {
   const step = Math.ceil(days.length / 15);
   const y = (v) => padT + plotH * (1 - v / maxV);
   return (
-    <div ref={hostRef} style={{ overflowX: 'auto' }}>
+    <div ref={hostRef} style={{ overflowX: 'hidden' }}>
     <svg data-testid="billing-daily-bars" width={W} height={H}
       style={{ display: 'block' }}>
       {[0, 0.5, 1].map((g) => (
@@ -99,58 +100,16 @@ function BillDailyBars({ daily }) {
   );
 }
 
-// 每 KEY 一行：行宽=调用量、段=放行/本地路由/拦截（blocked 恒 0 的段自然消失）
-// + token 横向条。实测 3 个 KEY 全放得下，"选一个 KEY 看一个"的下拉交互不必要
-// 渲染方式可切换：手画（div+inline style，零依赖）vs recharts（库，hover tooltip/响应式）
-function KeyCallBars({ keyModels, keyCalls, ov, testid }) {
+// 每 KEY 一行：只保留 token 消耗横向条（调用量分段已删）
+function KeyCallBars({ keyModels, ov, testid }) {
   const keyTokens = {};
   (keyModels || []).forEach((r) => { keyTokens[r.key] = (keyTokens[r.key] || 0) + (r.tokens || 0); });
-  const keyActions = {};
-  (keyCalls || []).forEach((r) => {
-    const k = r.label || '(unknown)';
-    const calls = r.calls || 0, blocked = r.blocked || 0, local = r.local_routed || 0;
-    keyActions[k] = { calls, blocked, local, allow: Math.max(0, calls - blocked - local) };
-  });
-  const keys = Array.from(new Set([...Object.keys(keyTokens), ...Object.keys(keyActions)]))
-    .sort((a, b) => (keyActions[b]?.calls || 0) - (keyActions[a]?.calls || 0));
+  const keys = Object.keys(keyTokens).sort((a, b) => (keyTokens[b] || 0) - (keyTokens[a] || 0));
   if (!keys.length) return <Alert type="info" showIcon message="所选时间范围内暂无调用数据" />;
-  const maxCalls = Math.max(1, ...keys.map((k) => keyActions[k]?.calls || 0));
-  const totalCalls = ov?.total || 0;
   const maxTok = Math.max(1, ...keys.map((k) => keyTokens[k] || 0));
   const totalTokens = ov?.tokens_total || 0;
-  const SEG = [['allow', '#1677ff', '放行'], ['local', '#faad14', '本地路由'], ['blocked', '#ff4d4f', '拦截']];
   return (
     <div data-testid={testid}>
-      <Space size={4} wrap style={{ marginBottom: 'var(--gw-sp-12)' }}>
-        <Text type="secondary" style={{ fontSize: 'var(--gw-fs-14)' }}>行宽 ∝ 调用量 · 段色：</Text>
-        {SEG.map(([key, color, name]) => (
-          <Tag key={key} color={color === '#1677ff' ? 'blue' : color === '#faad14' ? 'orange' : 'red'}>{name}</Tag>
-        ))}
-      </Space>
-      {keys.map((k) => {
-        const g = keyActions[k] || { calls: 0, blocked: 0, local: 0, allow: 0 };
-        return (
-          <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 'var(--gw-sp-8)', marginBottom: 'var(--gw-sp-8)', fontSize: 'var(--gw-fs-14)' }}>
-            <span style={{ width: 160, marginLeft: 'var(--gw-sp-24)', flex: '0 0 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={k}>{k}</span>
-            <div style={{ flex: 1, display: 'flex', height: 18, background: 'transparent', borderRadius: 3, overflow: 'hidden' }}>
-              <div style={{ width: `${(g.calls / maxCalls) * 100}%`, display: 'flex', height: '100%', borderRadius: '0 3px 3px 0', overflow: 'hidden', position: 'relative', transform: 'translateZ(0)' }}>
-                {SEG.map(([key, color, name], idx) => {
-                  // rightmost non-zero segment gets the right-side radius
-                  const laterHasData = SEG.slice(idx + 1).some(([k]) => g[k] > 0);
-                  const isLast = !laterHasData && g[key] > 0;
-                  return (
-                    <div key={key} title={`${name} ${g[key]} 次`}
-                      style={{ width: g.calls > 0 ? `${(g[key] / g.calls) * 100}%` : 0, background: color, borderRadius: isLast ? '0 3px 3px 0' : 0 }} />
-                  );
-                })}
-              </div>
-            </div>
-            <span style={{ width: 190, flex: '0 0 auto', textAlign: 'right', color: 'var(--gw-muted)' }}>
-              {g.calls} 次{totalCalls > 0 ? `（${((g.calls / totalCalls) * 100).toFixed(1)}%）` : ''}
-            </span>
-          </div>
-        );
-      })}
       <Text type="secondary" style={{ fontSize: 'var(--gw-fs-14)', display: 'block', marginBottom: 'var(--gw-sp-6)' }}>
         Token 用量（总计 {totalTokens ? totalTokens.toLocaleString() : 0}）
       </Text>
@@ -182,7 +141,6 @@ export default function StatsPage() {
   const [modelTop, setModelTop] = useState([]);
   const [loading, setLoading] = useState(false);
   const [keyModels, setKeyModels] = useState([]);
-  const [keyCalls, setKeyCalls] = useState([]);
   const [billing, setBilling] = useState(null);
   // 失败横幅（总览页同款口径）：首拉失败时 !ov 会让 Spin 恒转，用户只看到死转圈
   const [err, setErr] = useState('');
@@ -201,11 +159,11 @@ export default function StatsPage() {
         api(`/stats/summary?hours=${h}&top=20`),
         api(`/rule-hits?hours=${h}`).catch(() => null), // 审计后端不可用时不拖垮整页
       ]);
-      const [o, m, k, mg, b] = [d.overview, { items: d.key_model }, { items: d.group_key_name }, { items: d.group_model }, d.billing];
+      const [o, m, mg, b] = [d.overview, { items: d.key_model }, { items: d.group_model }, d.billing];
       setOv(o);
       setModelTop((mg.items || []).slice(0, 8).map((g) => ({ label: g.label, count: g.calls, tokens: g.tokens })));
       setRuleHits(rh);
-      setKeyModels(m.items || []); setKeyCalls(k.items || []); setBilling(b);
+      setKeyModels(m.items || []); setBilling(b);
       setErr('');
     } catch (e) { setErr(errText(e)); if (!silent) message.error(errText(e)); }
     finally { if (!silent) setLoading(false); }
@@ -240,72 +198,83 @@ export default function StatsPage() {
       <div style={{ width: '100%' }}>
       <Row gutter={[12, 12]}>
         <Col flex={1}>
-          <Card data-testid="stats-ov-total" styles={{ body: { padding: 'var(--gw-sp-12) var(--gw-sp-16)', height: 104 } }}>
-            <Statistic title={<>总调用量<Tip text="这段时间里网关一共接了多少次请求（含放行、转内网、拦截）。" /></>} value={ov ? ov.total : '-'} valueStyle={{ fontSize: 'var(--gw-fs-24)', marginLeft: 'var(--gw-sp-8)' }} />
-          </Card>
+            <Card data-testid="stats-ov-total" style={{ background: 'transparent' }} styles={{ body: { padding: 'var(--gw-sp-12) var(--gw-sp-16)', height: 104 } }}>
+              <Statistic title={<>总调用量<Tip text="这段时间里网关一共接了多少次请求（含放行、转内网、拦截）。" /></>} value={ov ? ov.total : '-'} formatter={(v) => (typeof v === 'number' ? <CountUp to={v} /> : v)} valueStyle={{ fontSize: 'var(--gw-fs-24)', marginLeft: 'var(--gw-sp-8)' }} />
+            </Card>
         </Col>
         <Col flex={1}>
-          <Card data-testid="stats-ov-nonallow" styles={{ body: { padding: 'var(--gw-sp-12) var(--gw-sp-16)', height: 104 } }}>
-            <Statistic title={<><Tooltip title="口径：非放行 = 拦截（action=block* 或 HTTP 403）+ 本地路由（route_local：命中后的内网降级，含拦截规则兜底）。生产 on_block=fallback_local，敏感内容多落本地路由，只看拦截会漏。来源 request_log，仅 /v1/* 的 POST"><span style={{ cursor: 'help' }}>非放行率</span></Tooltip><Tip term="non_allow" /></>}
-              value={ov && ov.total ? ((ov.blocked + ov.local_routed) / ov.total * 100).toFixed(1) : '-'} suffix="%"
-               valueStyle={{ fontSize: 'var(--gw-fs-24)', marginLeft: 'var(--gw-sp-8)', color: ov && ov.blocked > 0 ? '#cf1322' : ov && ov.local_routed > 0 ? '#d46b08' : undefined }} />
-          </Card>
+          <Card data-testid="stats-ov-nonallow" style={{ background: 'transparent' }} styles={{ body: { padding: 'var(--gw-sp-12) var(--gw-sp-16)', height: 104 } }}>
+              <Statistic title={<><Tooltip title="口径：非放行 = 拦截（action=block* 或 HTTP 403）+ 本地路由（route_local：命中后的内网降级，含拦截规则兜底）。生产 on_block=fallback_local，敏感内容多落本地路由，只看拦截会漏。来源 request_log，仅 /v1/* 的 POST"><span style={{ cursor: 'help' }}>非放行率</span></Tooltip><Tip term="non_allow" /></>}
+                value={ov && ov.total ? ((ov.blocked + ov.local_routed) / ov.total * 100) : '-'}
+                formatter={(v) => (typeof v === 'number' ? <CountUp to={v} decimals={1} suffix="%" /> : '-')}
+                valueStyle={{ fontSize: 'var(--gw-fs-24)', marginLeft: 'var(--gw-sp-8)', color: ov && ov.blocked > 0 ? 'var(--gw-red-text)' : ov && ov.local_routed > 0 ? 'var(--gw-orange-text)' : undefined }} />
+            </Card>
         </Col>
         <Col flex={1}>
-          <Card data-testid="stats-ov-ips" styles={{ body: { padding: 'var(--gw-sp-12) var(--gw-sp-16)', height: 104 } }}>
-            <Statistic title={<>活跃 IP<Tip term="active_ip" /></>} value={ov ? ov.active_ips : '-'} valueStyle={{ fontSize: 'var(--gw-fs-24)', marginLeft: 'var(--gw-sp-8)' }} />
-          </Card>
+            <Card data-testid="stats-ov-ips" style={{ background: 'transparent' }} styles={{ body: { padding: 'var(--gw-sp-12) var(--gw-sp-16)', height: 104 } }}>
+              <Statistic title={<>活跃 IP<Tip term="active_ip" /></>} value={ov ? ov.active_ips : '-'} formatter={(v) => (typeof v === 'number' ? <CountUp to={v} /> : v)} valueStyle={{ fontSize: 'var(--gw-fs-24)', marginLeft: 'var(--gw-sp-8)' }} />
+            </Card>
         </Col>
         <Col flex={1}>
-          <Card data-testid="stats-ov-avgms" styles={{ body: { padding: 'var(--gw-sp-12) var(--gw-sp-16)', height: 104 } }}>
-            <Statistic title={<><Tooltip title="口径：request_log.duration_ms 均值，端到端总耗时（含上游生成）；网关自身耗时看下方运行指标 P50/P95/P99"><span style={{ cursor: 'help' }}>平均总耗时</span></Tooltip><Tip term="avg_ms" /></>}
-              value={ov ? ov.avg_ms : '-'} suffix="ms" valueStyle={{ fontSize: 'var(--gw-fs-24)', marginLeft: 'var(--gw-sp-8)' }} />
-          </Card>
+            <Card data-testid="stats-ov-avgms" style={{ background: 'transparent' }} styles={{ body: { padding: 'var(--gw-sp-12) var(--gw-sp-16)', height: 104 } }}>
+              <Statistic title={<><Tooltip title="口径：request_log.duration_ms 均值，端到端总耗时（含上游生成）；网关自身耗时看下方运行指标 P50/P95/P99"><span style={{ cursor: 'help' }}>平均总耗时</span></Tooltip><Tip term="avg_ms" /></>}
+                value={ov ? ov.avg_ms : '-'} formatter={(v) => (typeof v === 'number' ? <CountUp to={v} suffix="ms" /> : v)} valueStyle={{ fontSize: 'var(--gw-fs-24)', marginLeft: 'var(--gw-sp-8)' }} />
+            </Card>
         </Col>
         <Col flex={1}>
-          <Card data-testid="stats-ov-tokens" styles={{ body: { padding: 'var(--gw-sp-12) var(--gw-sp-16)', height: 104 } }}>
-            <Statistic title={<>Token 用量<Tip term="token" /></>} value={ov && ov.tokens_total != null ? ov.tokens_total.toLocaleString() : '-'} valueStyle={{ fontSize: 'var(--gw-fs-24)', marginLeft: 'var(--gw-sp-8)' }} />
-          </Card>
+            <Card data-testid="stats-ov-tokens" style={{ background: 'transparent' }} styles={{ body: { padding: 'var(--gw-sp-12) var(--gw-sp-16)', height: 104 } }}>
+              <Statistic title={<>Token 用量<Tip term="token" /></>} value={ov && ov.tokens_total != null ? ov.tokens_total : '-'} formatter={(v) => (typeof v === 'number' ? <CountUp to={v} /> : v)} valueStyle={{ fontSize: 'var(--gw-fs-24)', marginLeft: 'var(--gw-sp-8)' }} />
+            </Card>
         </Col>
       </Row>
 
       {ov && (
         <>
           <MetricsSection hours={hours} focus={focus} />
-          <div style={{ display: 'flex', gap: 'var(--gw-sp-12)', flexWrap: 'wrap', alignItems: 'stretch', marginTop: 'var(--gw-sp-12)' }}>
-            <Card title={<>模型调用分布<Tip term="model" /></>}
-              style={{ minWidth: 380, flex: 1, display: 'flex', flexDirection: 'column' }}
-              styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' } }}>
-              {modelTop.length
-                ? <HBarList testid="stats-model-bars" items={modelTop} total={ov?.total}
-                    renderVal={(x) => `${x.count} 次 · ${(x.tokens || 0).toLocaleString()} tok`} />
-                : <Alert type="info" showIcon message="窗口内无调用" />}
-            </Card>
-            <Card title={<>规则命中 Top 10（占比=全部规则命中）<Tip term="rule_hits" /></>}
-              style={{ minWidth: 380, flex: 1, display: 'flex', flexDirection: 'column' }}
-              styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' } }}>
-              {ruleHits === null
-                ? <Alert type="warning" showIcon message="规则命中统计拉取失败（审计后端不可用？）" />
-                : (ruleHits?.items || []).length
-                  ? <HBarList testid="stats-rule-bars" total={ruleHits.total}
-                      items={(ruleHits.items).slice(0, 10).map((it) => ({
-                        label: <RuleZh name={it.rule} />, labelTitle: ruleZh(it.rule), count: it.count,
-                        rule: it.rule,
-                        title: `最后命中 ${String(it.last_seen || '').slice(5, 16)}｜点击查看审计明细`,
-                      }))}
-                      /* 死胡同修复：点规则条 → 审计页带规则+同窗口筛选 */
-                      onSelect={(x) => {
-                        const since = (RANGES.find((r) => r.hours === hours) || {}).since || '';
-                        window.location.hash = `/audit?rule=${encodeURIComponent(x.rule)}&since=${encodeURIComponent(since)}`;
-                      }}
-                      renderVal={(x) => `${x.count} 次`} />
-                  : <Alert type="info" showIcon message="窗口内无规则命中（全部放行且无规则触发）" />}
-            </Card>
-          </div>
-          <Card data-testid="stats-keymodelkeycalls-card" title="KEY × 调用量 / Token"
+            <div style={{ display: 'flex', gap: 'var(--gw-sp-12)', flexWrap: 'wrap', alignItems: 'stretch', marginTop: 'var(--gw-sp-12)' }}>
+              <Card title={<>模型调用分布<Tip term="model" /></>}
+                style={{ minWidth: 380, flex: 1, display: 'flex', flexDirection: 'column' }}
+                styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' } }}>
+                {modelTop.length
+                  ? <ContextMeter
+                      testid="stats-model-meter"
+                      title="模型调用分布"
+                      items={modelTop.map((m) => ({ label: m.label, tokens: m.count || 0 }))}
+                      valueLabel="次"
+                      formatValue={(n) => Number(n).toLocaleString('zh-CN')}
+                      width={360}
+                      showRemaining={false}
+                    />
+                  : <Alert type="info" showIcon message="窗口内无调用" />}
+              </Card>
+              <Card title={<>规则命中 Top 10（占比=全部规则命中）<Tip term="rule_hits" /></>}
+                style={{ minWidth: 380, flex: 1, display: 'flex', flexDirection: 'column' }}
+                styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' } }}>
+                {ruleHits === null
+                  ? <Alert type="warning" showIcon message="规则命中统计拉取失败（审计后端不可用？）" />
+                  : (ruleHits?.items || []).length
+                    ? <ContextMeter
+                        testid="stats-rule-meter"
+                        title="规则命中"
+                        items={(ruleHits.items).slice(0, 10).map((it) => ({ label: ruleZh(it.rule), tokens: it.count, rule: it.rule }))}
+                        limit={ruleHits.total || undefined}
+                        valueLabel="次"
+                        formatValue={(n) => Number(n).toLocaleString('zh-CN')}
+                        width={360}
+                        showRemaining={false}
+                        onSelect={(it) => {
+                          if (!it) return;
+                          const since = (RANGES.find((r) => r.hours === hours) || {}).since || '';
+                          window.location.hash = `/audit?rule=${encodeURIComponent(it.rule)}&since=${encodeURIComponent(since)}`;
+                        }}
+                      />
+                    : <Alert type="info" showIcon message="窗口内无规则命中（全部放行且无规则触发）" />}
+              </Card>
+            </div>
+          <Card data-testid="stats-keymodelkeycalls-card" title="KEY × Token 用量"
             style={{ marginTop: 'var(--gw-sp-12)' }}
             styles={{ body: { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' } }}>
-            <KeyCallBars keyModels={keyModels} keyCalls={keyCalls} ov={ov} testid="stats-key-bars" />
+            <KeyCallBars keyModels={keyModels} ov={ov} testid="stats-key-bars" />
           </Card>
           <Card ref={billingRef} title={<>{`Token 计费${billing ? `（合计 ¥${billing.total_cost}）` : ''}`}<Tip term="billing" /></>} style={{ marginTop: 'var(--gw-sp-12)', minHeight: 220 }}
             extra={<Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)' }}>内部分摊口径≠上游账单；缓存单价未配按全价（高估）；上游不回用量记0（少计）</Text>}>

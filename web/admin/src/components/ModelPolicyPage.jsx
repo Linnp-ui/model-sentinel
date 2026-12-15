@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { Table, Button, AutoComplete, Input, InputNumber, Modal, Form, Select, Tag, Space, message, Popconfirm, Typography, Card, Switch, Slider, Tooltip } from 'antd';
-import { api, errText, usePoll } from '../api.js';
+import { Table, Button, AutoComplete, Input, InputNumber, Modal, Form, Select, Tag, Space, Popconfirm, Typography, Card, Switch, Slider, Tooltip } from 'antd';
+import { api, errText, message, usePoll } from '../api.js';
 import { wideSticky, TABLE_X } from '../utils.js';
 import { Tip } from '../terms.jsx';
 import Arrow from './Arrow.jsx';
@@ -561,23 +561,25 @@ function L2RuntimeSection() {
             <InputNumber size="small" min={0} max={20} value={cfg.AI_GATEWAY_L2_GRAY_FLOOR}
               title="risk_score ≥ 该值即强制送 L2 复核（改完即时生效）。上限 20：再高则 25/30 档关键词单命中不再进灰区"
               onChange={(v) => set('AI_GATEWAY_L2_GRAY_FLOOR', v)} />)}
-        </div>
-      </Space>
-      {selectedIsLaya
-        ? <Space align="center" wrap style={{ marginTop: 'var(--gw-sp-12)' }}>
-            <Text type="secondary">后端 laya：端点取所选内部模型的登记网址（{derivedUrl || '未推导出'}，/classify 原样使用），无影子双跑</Text>
-          </Space>
-        : <Space align="center" wrap style={{ marginTop: 'var(--gw-sp-12)' }}>
-            <Text title={`${cfg.AI_GATEWAY_L2_BACKEND || 'qwen'} 权威、laya 并行打标（shadow_* 进审计）`}>影子双跑：</Text><Tip term="shadow" />
+          {!selectedIsLaya && cfgRow(
+            <span title={`${cfg.AI_GATEWAY_L2_BACKEND || 'qwen'} 权威、laya 并行打标（shadow_* 进审计）`}>
+              影子双跑：<Tip term="shadow" />
+            </span>,
             <Switch size="small" aria-label="影子双跑" checked={!!cfg.AI_GATEWAY_L2_SHADOW}
-              onChange={(v) => set('AI_GATEWAY_L2_SHADOW', v)} />
-            <Text>影子端点：</Text>
-            <Select size="small" showSearch style={{ width: '100%', maxWidth: 280 }} value={cfg.AI_GATEWAY_L2_SHADOW_URL || ''}
+              onChange={(v) => set('AI_GATEWAY_L2_SHADOW', v)} />)}
+          {!selectedIsLaya && cfgRow('影子端点：',
+            <Select size="small" showSearch style={{ width: 280 }} value={cfg.AI_GATEWAY_L2_SHADOW_URL || ''}
               placeholder="从内部模型中选择"
               options={urlOptionsWith(cfg.AI_GATEWAY_L2_SHADOW_URL || '')}
               onChange={(v) => set('AI_GATEWAY_L2_SHADOW_URL', v)}
-               filterOption={(inp, opt) => String((opt && (opt.value || opt.label)) || '').toLowerCase().includes(inp.toLowerCase())} />
-          </Space>}
+              filterOption={(inp, opt) => String((opt && (opt.value || opt.label)) || '').toLowerCase().includes(inp.toLowerCase())} />)}
+        </div>
+      </Space>
+      {selectedIsLaya && (
+        <Space align="center" wrap style={{ marginTop: 'var(--gw-sp-12)', marginLeft: 'var(--gw-sp-8)' }}>
+          <Text type="secondary">后端 laya：端点取所选内部模型的登记网址（{derivedUrl || '未推导出'}，/classify 原样使用），无影子双跑</Text>
+        </Space>
+      )}
       <Space align="center" wrap style={{ marginTop: 'var(--gw-sp-12)', marginLeft: 'var(--gw-sp-8)' }}>
         <Button type="primary" loading={saving} onClick={save}>保存生效</Button>
       </Space>
@@ -686,7 +688,7 @@ function InternalModelsCard() {
         <Text type="secondary">当前仅一个内部模型，分流功能暂不实现</Text>
       </Space>
       <Modal title={modal?.mode === 'edit' ? `编辑内部模型 ${modal.row?.model || ''}` : '新增内部模型'}
-        open={!!modal} destroyOnClose onCancel={() => setModal(null)}
+        open={!!modal} destroyOnHidden onCancel={() => setModal(null)}
         onOk={async () => {
           const v = await form.validateFields();
           const next = rows.slice();
@@ -774,7 +776,7 @@ function ModelLimitsCard() {
         ]} />
       <Text type="secondary">只对 resolve 出口的首个模型生效（别名组与 fallback 换候选不经过该卡口）；全客户端共享一个桶，保护 vLLM 容量与外网额度。</Text>
       <Modal title={modal?.mode === 'edit' ? `编辑限流 ${modal.row?.model || ''}` : '新增模型限流'}
-        open={!!modal} destroyOnClose onCancel={() => setModal(null)}
+        open={!!modal} destroyOnHidden onCancel={() => setModal(null)}
         onOk={async () => {
           const v = await form.validateFields();
           const next = rows.slice();
@@ -901,7 +903,7 @@ export function L2PromptsSection() {
         <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)' }}>{dirty ? '（有未保存改动）' : ''}</Text>
       </Space>
       <Typography.Paragraph style={{ maxHeight: 200, overflow: 'auto', marginBottom: 0, whiteSpace: 'pre-wrap' }}>{data.system_prompt.slice(0, 200)}{data.system_prompt.length > 200 ? '…' : ''}</Typography.Paragraph>
-      <Modal title="编辑 L2 system prompt" open={open} onCancel={() => setOpen(false)} destroyOnClose
+      <Modal title="编辑 L2 system prompt" open={open} onCancel={() => setOpen(false)} destroyOnHidden
              okText="保存" cancelText="取消" confirmLoading={saving} width={760}
              onOk={async () => { await save(); setOpen(false); }}>
         <Space direction="vertical" style={{ width: '100%' }} size="small">

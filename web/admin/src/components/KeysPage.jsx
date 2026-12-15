@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Table, Button, Input, Modal, Form, Space, message, Popconfirm, Typography, Alert, Card, Tag, Dropdown } from 'antd';
+import { Table, Button, Input, Modal, Form, Space, Popconfirm, Typography, Alert, Card, Tag, Dropdown } from 'antd';
 import { KeyOutlined, CopyOutlined, ImportOutlined, MoreOutlined } from '@ant-design/icons';
-import { api, errText, copyText } from '../api.js';
+import { api, errText, copyText, message } from '../api.js';
 import { wideSticky, TABLE_X } from '../utils.js';
 import { Tip } from '../terms.jsx';
 
@@ -173,7 +173,7 @@ export default function KeysPage() {
       <Modal title="批量导入 API KEY（手写 key）" open={impOpen} width={720}
         onOk={doImport} okText="开始导入" confirmLoading={impBusy}
         onCancel={() => { setImpOpen(false); setImpText(''); setImpResult(null); }}
-        destroyOnClose>
+        destroyOnHidden>
         <Alert type="info" showIcon style={{ whiteSpace: 'pre-wrap', marginBottom: 'var(--gw-sp-12)' }}
           message={<div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{IMPORT_HINT}</div>} />
         <Input.TextArea id="imp-text" rows={9} value={impText} onChange={(e) => setImpText(e.target.value)}

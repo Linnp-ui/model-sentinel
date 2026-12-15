@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Button, Card, Input, Modal, Popconfirm, Select, Space, Spin, Statistic, Table, Tag, Tooltip, Typography, message,
+  Alert, Button, Card, Input, Popconfirm, Select, Space, Spin, Statistic, Table, Tag, Tooltip, Typography,
 } from 'antd';
-import { api, errText } from '../api';
+import { api, errText, message, modal } from '../api';
 import { bj, wideSticky, TABLE_X } from '../utils.js';
 import WheelGate from './WheelGate.jsx';
 import { Tip } from '../terms.jsx';
@@ -429,7 +429,7 @@ export default function L2Page() {
     const row = divs.find((x) => x.req_id === req_id);
     if (row && label != null
         && ((label === 0 && row.main === 'CONFIDENTIAL') || (label === 1 && row.main === 'NORMAL'))) {
-      Modal.confirm({
+      modal.confirm({
         title: `${backend} 判${row.main === 'CONFIDENTIAL' ? '密' : '放行'}，你标${label === 1 ? '机密' : '非密'}，确认吗？`,
         content: '人工标注会覆盖规则进训练集，标错往后每版都带毒。',
         okText: '确认标注',

@@ -1,15 +1,16 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Row, Col, Card, Typography, Alert, Space, Button, Select, Table, Tag, Tooltip, Spin } from 'antd';
+import { CheckCircleOutlined } from '@ant-design/icons';
 import { errText, fetchJson as get, RANGES } from './api.js';
 import { bj, avg, TABLE_X } from './utils.js';
 import { ACTION_INFO, RuleZh } from './ruleNames.jsx';
 import { Tip } from './terms.jsx';
 import UPlotChart, { msAxis, qpsAxis } from './UPlotChart.jsx';
-import DailyHeatmap, { dailyPointsFromChart } from './components/DailyHeatmap.jsx';
+import { dailyPointsFromChart } from './components/DailyHeatmap.jsx';
 import { ProviderHealthCard } from './components/ProviderPage.jsx';
 import { SuggestionCard } from './components/KeyRulesPage.jsx';
-import Arrow from './components/Arrow.jsx';
+import { SpotlightCard, CountUp, AnimatedContent, ActivityRibbon } from './components/reactbits/index.js';
 
 // ---------------- 降级事件流：流式降级 / 本地路由 / L2 不可用（数据源 audit_logs） ----------------
 // Tag 用 antd 预设色名（浅底深字，AA 达标）；计数文字用语义色变量（深浅各自达标）——
@@ -59,28 +60,42 @@ function EventStreamCard({ events, go }) {
       title={<>降级事件流<Tip text="降级 = 请求没有按原样出去，而是换了条路：转内网回答、或由本地兜底。这里的三条就是常见的三种降级原因。" /></>}
       extra={
         <Space>
-          <Space size="large">
-            {EV_META.map(([id, label, , textColor, term]) => (
-              <span key={id}><Typography.Text style={{ color: textColor, fontWeight: 600 }}>{s[id] ?? 0}</Typography.Text>
-                <Typography.Text type="secondary"> {label}</Typography.Text><Tip term={term} /></span>
-            ))}
+          <Space size="middle">
+            {EV_META.map(([id, label, , textColor, term]) => {
+              const cnt = s[id] ?? 0;
+              return (
+                <span key={id} className="gw-tabular">
+                  <Typography.Text style={{ color: cnt > 0 ? textColor : 'var(--gw-text)', fontWeight: 600 }}>
+                    {cnt}
+                  </Typography.Text>
+                  <Typography.Text type="secondary"> {label}</Typography.Text>
+                  <Tip term={term} />
+                </span>
+              );
+            })}
           </Space>
           {/* 跳转入口与「Provider 健康检查」卡的「Provider 管理 →」同款：link 按钮放 extra */}
           <Tooltip title="跳审计页：降级事件明细（本地路由 / 流式降级 / L2 不可用，同一时间窗）">
-            <Button type="link" size="small" style={{ padding: 0 }} onClick={nav} icon={<Arrow />} iconPosition="end">审计明细</Button>
+            <Button type="link" size="small" style={{ padding: 0 }} onClick={nav}>审计明细</Button>
           </Tooltip>
         </Space>
       }>
       {/* 只列最近 5 条（EV_RECENT_MAX），不需要嵌套滚动容器 */}
       {recent.length === 0 ? (
-        <Alert type="success" showIcon message="本窗口无三类降级事件（流式降级 / 本地路由 / L2 不可用）；5xx、熔断另见统计页与 Provider 页" />
+        <div className="gw-calm-banner" data-tone="ok">
+          <CheckCircleOutlined className="gw-calm-banner-icon" />
+          <div>
+            <div className="gw-calm-banner-title">本时间窗无三类降级事件</div>
+            <div className="gw-calm-banner-desc">流式降级 / 本地路由 / L2 不可用均为 0；5xx、熔断另见统计页与 Provider 页</div>
+          </div>
+        </div>
       ) : (
         <>
           <Table rowKey={(r) => `${r.ts}-${r.rule}`} size="small" tableLayout="fixed" columns={cols} dataSource={recent}
             scroll={{ x: TABLE_X }}
             pagination={false} />
           <Typography.Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)' }}>
-            本时间窗内最近 {recent.length} 条（最多 {EV_RECENT_MAX} 条）；逐条明细点右上「审计明细 →」进审计页
+            本时间窗内最近 {recent.length} 条（最多 {EV_RECENT_MAX} 条）；逐条明细点右上「审计明细」进审计页
           </Typography.Text>
         </>
       )}
@@ -95,24 +110,28 @@ const { Text: T } = Typography;
 // 与统计页 MetricsSection 的重复是有意保留（落地页密度优先，详情点「详情 →」跳统计页）
 // KEY 规则 → 策略调节建议（SuggestionCard 同卡）；熔断/外网key 由全局 StatusBar 灯覆盖，不重复做卡
 
-// KPI tile：固定 104px 等高（不带 Card head，避免 56px head 撑出参差）
-function Kpi({ testid, title, value, suffix, color, bar, go, hint }) {
+// KPI tile：固定 96px 等高，带 React Bits Spotlight 光束追踪与 CountUp 动画数字
+function Kpi({ testid, title, numValue, decimals = 0, prefix = '', numSuffix = '', valueText, suffix, color, go, hint, spotlightColor }) {
   const nav = () => { window.location.hash = go; };
+  const hasNum = numValue !== null && numValue !== undefined && Number.isFinite(Number(numValue));
   const card = (
-    <Card data-testid={testid} hoverable={!!go}
-      role={go ? 'link' : undefined} tabIndex={go ? 0 : undefined}
-      aria-label={go ? `${title}，跳详情` : undefined}
-      onClick={go ? nav : undefined}
-      onKeyDown={go ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nav(); } } : undefined}
-      style={{ borderLeft: `3px solid ${bar ?? color ?? '#e2e4ea'}`, cursor: go ? 'pointer' : 'default' }}
-      styles={{ body: { height: 96, padding: 'var(--gw-sp-12) var(--gw-sp-16)', display: 'flex', flexDirection: 'column' } }}>
-      <T type="secondary" style={{ fontSize: 'var(--gw-fs-14)', height: 20, display: 'flex', alignItems: 'center' }}>{title}{go && <span style={{ marginLeft: 'var(--gw-sp-4)', color: 'var(--gw-primary)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 20, lineHeight: 0 }}><Arrow size={16} /></span>}</T>
-      {/* 24→32：5 个 KPI 是总览页唯一的量化入口，字号小要眯眼看 */}
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--gw-sp-6)' }}>
-        <T strong style={{ fontSize: 32, lineHeight: 1.25, color, whiteSpace: 'nowrap' }}>{value}</T>
-        {suffix && <T type="secondary" style={{ fontSize: 'var(--gw-fs-12)' }}>{suffix}</T>}
-      </div>
-    </Card>
+    <SpotlightCard spotlightColor={spotlightColor} style={{ borderRadius: 10 }}>
+      <Card data-testid={testid} hoverable={!!go}
+        role={go ? 'link' : undefined} tabIndex={go ? 0 : undefined}
+        aria-label={go ? `${title}，跳详情` : undefined}
+        onClick={go ? nav : undefined}
+        onKeyDown={go ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nav(); } } : undefined}
+        style={{ cursor: go ? 'pointer' : 'default', background: 'transparent' }}
+        styles={{ body: { height: 96, padding: 'var(--gw-sp-12) var(--gw-sp-16)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' } }}>
+        <T type="secondary" style={{ fontSize: 'var(--gw-fs-13)', fontWeight: 500, height: 20, display: 'flex', alignItems: 'center' }}>{title}</T>
+        <div className="gw-tabular" style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--gw-sp-6)' }}>
+          <T strong className="gw-kpi-value" style={{ color }}>
+            {hasNum ? <CountUp to={Number(numValue)} decimals={decimals} prefix={prefix} suffix={numSuffix} /> : (valueText ?? '-')}
+          </T>
+          {suffix && <T type="secondary" style={{ fontSize: 'var(--gw-fs-12)' }}>{suffix}</T>}
+        </div>
+      </Card>
+    </SpotlightCard>
   );
   // 可跳的卡：hover 明示跳转（光标+阴影只是暗示，Tooltip 说清点哪去哪）；每卡口径不同，文案按卡给
   return go ? <Tooltip title={hint}>{card}</Tooltip> : card;
@@ -125,7 +144,7 @@ function ChartPanel({ title, go, children, fill }) {
       // fill：卡片体变成纵向 flex，内容（热力图）才能拉满卡高
       styles={fill ? { body: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } } : undefined}
       extra={go ? (
-      <Button type="link" size="small" style={{ padding: 0 }} onClick={() => { window.location.hash = go; }} icon={<Arrow />} iconPosition="end">详情</Button>) : null}>
+      <Button type="link" size="small" style={{ padding: 0 }} onClick={() => { window.location.hash = go; }}>详情</Button>) : null}>
       {children}
     </Card>
   );
@@ -256,41 +275,54 @@ export default function OverviewPage() {
       <Spin spinning={loading}>
       <Row gutter={[16, 16]}>
         <Col flex={1} style={{ minWidth: 0 }}>
-          <Kpi testid="ov-qps" title={<>QPS（近 10 tick）<Tip term="qps" /></>} bar="#1677ff"
-            value={d && d.qps != null ? d.qps.toFixed(1) : '-'} suffix="req/s"
-            go={`/stats?hours=${hours}`} hint="跳统计页：QPS 趋势 / 分位延迟 / 运行指标" />
+          <AnimatedContent delay={0}>
+            <Kpi testid="ov-qps" title={<>QPS（近 10 tick）<Tip term="qps" /></>}
+              numValue={d && d.qps != null ? d.qps : null} decimals={1} suffix="req/s"
+              go={`/stats?hours=${hours}`} hint={`跳统计页：${hours <= 24 ? 'QPS 趋势' : 'RPD 每日请求数'} / 分位延迟 / 运行指标`} />
+          </AnimatedContent>
         </Col>
         <Col flex={1} style={{ minWidth: 0 }}>
-          <Kpi testid="ov-err" title={<>错误率 5xx+429（近10tick）<Tip text="5xx = 网关或上游自己出错；429 = 请求太密集被限流。取最近 10 个采样点（约 100 秒）的平均值。" /></>}
-            value={d && d.err != null ? (d.err * 100).toFixed(1) + '%' : '-'}
-            color={errColor} bar="#722ed1" go={`/stats?focus=err&hours=${hours}`}
-            hint="跳统计页：错误率趋势（5xx+429 近 10 tick 口径）" />
+          <AnimatedContent delay={40}>
+            <Kpi testid="ov-err" title={<>错误率 5xx+429（近10tick）<Tip text="5xx = 网关或上游自己出错；429 = 请求太密集被限流。取最近 10 个采样点（约 100 秒）的平均值。" /></>}
+              numValue={d && d.err != null ? d.err * 100 : null} decimals={1} numSuffix="%"
+              color={errColor} go={`/stats?focus=err&hours=${hours}`}
+              spotlightColor={d && d.err > 0 ? 'rgba(220, 38, 38, 0.09)' : undefined}
+              hint="跳统计页：错误率趋势（5xx+429 近 10 tick 口径）" />
+          </AnimatedContent>
         </Col>
         <Col flex={1} style={{ minWidth: 0 }}>
-          <Kpi testid="ov-block" title={<>拦截率<Tip term="block" /></>}
-            value={d && d.total > 0 ? (100 * d.blocked / d.total).toFixed(1) + '%' : '-'}
-            color="#cf1322"
-            go={`/audit?action=block&since=${since}`} hint={`跳审计页：拦截明细（动作=block，${rangeLabel}）`} />
+          <AnimatedContent delay={80}>
+            <Kpi testid="ov-block" title={<>拦截率<Tip term="block" /></>}
+              numValue={d && d.total > 0 ? (100 * d.blocked) / d.total : null} decimals={1} numSuffix="%"
+              color="var(--gw-red-text)"
+              spotlightColor="rgba(220, 38, 38, 0.08)"
+              go={`/audit?action=block&since=${since}`} hint={`跳审计页：拦截明细（动作=block，${rangeLabel}）`} />
+          </AnimatedContent>
         </Col>
         <Col flex={1} style={{ minWidth: 0 }}>
-          <Kpi testid="ov-route" title={<>本地路由率<Tip term="route_local" /></>}
-            value={d && d.total > 0 ? (100 * d.routeLocal / d.total).toFixed(1) + '%' : d ? '0.0%' : '-'}
-            color={d && d.routeLocal > 0 ? '#d46b08' : undefined}
-            go={`/audit?action=route_local&since=${since}`} hint={`跳审计页：本地路由明细（机密内容降级，不出境，${rangeLabel}）`} />
+          <AnimatedContent delay={120}>
+            <Kpi testid="ov-route" title={<>本地路由率<Tip term="route_local" /></>}
+              numValue={d ? (d.total > 0 ? (100 * d.routeLocal) / d.total : 0) : null} decimals={1} numSuffix="%"
+              color={d && d.routeLocal > 0 ? 'var(--gw-orange-text)' : undefined}
+              spotlightColor={d && d.routeLocal > 0 ? 'rgba(217, 119, 6, 0.09)' : undefined}
+              go={`/audit?action=route_local&since=${since}`} hint={`跳审计页：本地路由明细（机密内容降级，不出境，${rangeLabel}）`} />
+          </AnimatedContent>
         </Col>
         <Col flex={1} style={{ minWidth: 0 }}>
-          <Kpi testid="ov-tokens" title={<>Token 用量<Tip term="token" /></>} bar="#13c2c2"
-            value={d && d.tokens ? d.tokens.toLocaleString() : '-'}
-            suffix={d && d.cost != null ? `tokens · ¥${Number(d.cost).toFixed(2)}` : 'tokens'}
-            go={`/stats?focus=billing&hours=${hours}`}
-            hint="跳统计页并定位：Token 计费（KEY × 金额 / 每日金额）" />
+          <AnimatedContent delay={160}>
+            <Kpi testid="ov-tokens" title={<>Token 用量<Tip term="token" /></>}
+              numValue={d && d.tokens ? d.tokens : null} decimals={0}
+              suffix={d && d.cost != null ? `tokens · ¥${Number(d.cost).toFixed(2)}` : 'tokens'}
+              go={`/stats?focus=billing&hours=${hours}`}
+              hint="跳统计页并定位：Token 计费（KEY × 金额 / 每日金额）" />
+          </AnimatedContent>
         </Col>
       </Row>
       </Spin>
       <Spin spinning={loading}>
       <Row gutter={[16, 16]}>
         <Col span={12} style={{ minWidth: 0 }}>
-          <ChartPanel title={<>QPS<Tip term="qps" /></>} fill>
+          <ChartPanel title={<>{hours <= 24 ? 'QPS' : 'RPD'}<Tip term={hours <= 24 ? 'qps' : undefined} text={hours <= 24 ? undefined : 'RPD（Requests Per Day）：按天统计的每日请求数。'} /></>} fill>
             {qpsEmpty ? (
               <Alert type="info" showIcon message={qpsEmpty} />
             ) : hours <= 24 ? (
@@ -301,9 +333,22 @@ export default function OverviewPage() {
             ) : (
               <>
                 <T type="secondary" style={{ fontSize: 'var(--gw-fs-12)', display: 'block', marginBottom: 'var(--gw-sp-8)' }}>
-                  窗口 {winCalls} 次调用 · {(ch.ts || []).length} 桶仅 {nzBuckets} 桶有流量 → 日粒度（北京时区）
+                  窗口 {winCalls} 次调用 · {(ch.ts || []).length} 桶仅 {nzBuckets} 桶有流量，按日聚合（北京时区）
                 </T>
-                <DailyHeatmap points={dailyCounts} testid="ov-qps-daily" fill />
+                <div data-testid="ov-qps-daily">
+                  {(dailyCounts && dailyCounts.length) ? (
+                    <ActivityRibbon
+                      data={dailyCounts.map((p) => ({ label: p.day.slice(5), value: p.v }))}
+                      label="RPD"
+                      unit="req"
+                      color="#2563eb"
+                      width="100%"
+                      height={220}
+                      formatValue={(n) => Number(n).toLocaleString('zh-CN')}
+                      className="gw-activity-ribbon"
+                    />
+                  ) : <Alert type="info" showIcon message="暂无日请求数据" />}
+                </div>
               </>
             )}
           </ChartPanel>
@@ -325,7 +370,7 @@ export default function OverviewPage() {
         </Col>
       </Row>
       </Spin>
-      {d.events && (
+      {d?.events && (
         <Spin spinning={loading}>
         {/* 跳转目标与「本地路由率」KPI 卡一致：降级三类事件（流式降级/本地路由/L2 不可用）
             落库 action 基本都是 route_local，审计页同一筛选即可见 */}

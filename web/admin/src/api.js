@@ -1,7 +1,34 @@
 // 管理台共享工具：fetch 样板 / 错误文案 / 复制兜底 / 面板时间窗 / 静默轮询
 // 注意：管理台走 HTTP（局域网 IP）= 非安全上下文，无 navigator.clipboard，复制必须带 execCommand 兜底。
-import { message } from 'antd';
 import { useEffect, useRef } from 'react';
+
+let _antdApp = { message: null, modal: null };
+
+export function registerAntdApp(apis) {
+  if (apis) _antdApp = apis;
+}
+
+const callMsg = (method, ...args) => _antdApp.message?.[method]?.(...args);
+
+export const message = {
+  success: (...args) => callMsg('success', ...args),
+  error: (...args) => callMsg('error', ...args),
+  warning: (...args) => callMsg('warning', ...args),
+  info: (...args) => callMsg('info', ...args),
+  loading: (...args) => callMsg('loading', ...args),
+  open: (...args) => callMsg('open', ...args),
+  destroy: (...args) => callMsg('destroy', ...args),
+};
+
+const callModal = (method, ...args) => _antdApp.modal?.[method]?.(...args);
+
+export const modal = {
+  confirm: (...args) => callModal('confirm', ...args),
+  info: (...args) => callModal('info', ...args),
+  success: (...args) => callModal('success', ...args),
+  error: (...args) => callModal('error', ...args),
+  warning: (...args) => callModal('warning', ...args),
+};
 
 // 30s 静默轮询（刷新按钮的统一替代，口径同总览页 30s 轮询）：fn 经 ref 恒取最新闭包；
 // 调用方传 silent load（不点 loading），轮询不闪 Spin。
@@ -25,18 +52,26 @@ export const fetchJson = async (path, opts = {}) => {
       && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) {
     headers['Content-Type'] = 'application/json';
   }
-  const r = await fetch(path, { ...opts, headers });
+  try {
+    const tok = sessionStorage.getItem('gw_admin_token');
+    if (tok && !headers['X-Admin-Session'] && !headers['Authorization']) {
+      headers['X-Admin-Session'] = tok;
+    }
+  } catch (e) { /* ignore */ }
+  const r = await fetch(path, { credentials: 'same-origin', ...opts, headers });
   if (r.status === 401 || r.status === 302) {
+    try { sessionStorage.removeItem('gw_admin_token'); } catch (e) { /* ignore */ }
     window.location.href = '/admin/login?next=/admin/app';
     throw new Error('未登录');
   }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const d = body.detail;
-    const text = typeof d === 'string' ? d
+    const d = body?.detail;
+    const detail = typeof d === 'string' ? d
       : Array.isArray(d)
         ? d.map((x) => `${(x.loc || []).slice(1).join('.') || '请求'}: ${x.msg || JSON.stringify(x)}`).join('；')
-        : JSON.stringify(d) || `HTTP ${r.status}`;
+        : (d && typeof d === 'object' ? JSON.stringify(d) : '');
+    const text = detail || (r.status >= 500 ? `服务端异常（HTTP ${r.status}），请稍后重试` : `请求失败（HTTP ${r.status}）`);
     try { window.dispatchEvent(new CustomEvent('gw:sync', { detail: { ok: false, status: r.status, text } })); } catch (e) { /* ignore */ }
     throw new Error(text);
   }

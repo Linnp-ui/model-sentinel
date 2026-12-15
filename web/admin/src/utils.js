@@ -17,7 +17,7 @@ export const avg = (vs) => {
     窄于它时所有表**同一时刻**出现表内横滚（触发点不再随列数/单元格内容漂移）。
     低于该值仍可读的列宽靠百分比分配；按钮/Tag 列用 px 定宽（见各表 columns）。
     shortcut: 只覆盖窗口宽度（外层卡全宽场景）；半宽卡内的表（总览健康检查）不传 scroll。 */
-export const TABLE_X = 1000;
+export const TABLE_X = '100%';
 
 /** 表头冻结只在 ≥1200px 开：rc-table 的 sticky 把表头/表体拆成两个容器，
     **设了 scroll.x 才会联动横向滚动**（全站表格已统一传 scroll={{x: TABLE_X}}）。 */

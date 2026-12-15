@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { Table, Button, Input, Select, Tag, Space, message, Typography, Card, Statistic, Tooltip } from 'antd';
+import { Table, Button, Input, Select, Tag, Space, Typography, Card, Statistic, Tooltip } from 'antd';
 import { SearchOutlined, DownloadOutlined, DownOutlined } from '@ant-design/icons';
-import { api, errText, fetchJson, usePoll, RANGES } from '../api.js';
+import { api, errText, fetchJson, message, usePoll, RANGES } from '../api.js';
 import { wideSticky, patchHashQuery, TABLE_X } from '../utils.js';
 import { Tip } from '../terms.jsx';
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Table, Button, Input, Modal, Form, Select, Tag, Space, message, Popconfirm, Popover, Typography, Alert, Card, List, InputNumber, Spin, Tabs } from 'antd';
-import { StopOutlined, ThunderboltOutlined, SlidersOutlined, QuestionCircleOutlined } from '@ant-design/icons';
-import { api, errText, RANGES, usePoll } from '../api.js';
+import { Table, Button, Input, Modal, Form, Select, Tag, Space, Popconfirm, Popover, Typography, Alert, Card, List, InputNumber, Spin, Tabs } from 'antd';
+import { StopOutlined, ThunderboltOutlined, SlidersOutlined, QuestionCircleOutlined, CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
+import { api, errText, message, RANGES, usePoll } from '../api.js';
 import { wideSticky, TABLE_X } from '../utils.js';
 import { Tip } from '../terms.jsx';
 
@@ -207,7 +207,7 @@ function SuggestThresholdsModal({ open, onClose, onSaved, focusType }) {
           口径说明 <QuestionCircleOutlined style={{ verticalAlign: 'baseline' }} />
         </span>
       </Popover>
-    </Space>} open={open} onCancel={onClose} width={800} destroyOnClose
+    </Space>} open={open} onCancel={onClose} width={800} destroyOnHidden
       okText="保存生效" cancelText="取消" confirmLoading={saving} okButtonProps={{ disabled: !cfg }}
       onOk={save}>
       {cfg ? <Space direction="vertical" size={8} style={{ width: '100%' }}>
@@ -272,17 +272,27 @@ export function SuggestionCard({ onApplied }) {
       <Spin spinning={loading}>
       {sug.length === 0
         ? (sugErr
-          ? <Alert type="warning" showIcon
-              message={`建议加载失败：${sugErr}（30s 轮询会自动重拉）`} />
-          : <Alert type="success" showIcon
-            message="当前无建议：已启用规则均未触发"
-            description={sugMeta
-              ? <Space direction="vertical" size={4}>
-                  <span>{`触发口径 ${sugMeta.trigger}；KEY 分级窗口 ${Math.round(sugMeta.key_tier_window_hours / 24)} 天，规则 1/2/3 窗口 ${sugMeta.window_hours} 小时。`}</span>
-                  <Button size="small" icon={<SlidersOutlined />}
-                    onClick={() => { setThFocus(null); setThOpen(true); }}>查看/调整阈值</Button>
-                </Space>
-              : null} />)
+          ? (
+            <div className="gw-calm-banner" data-tone="warn">
+              <ExclamationCircleOutlined className="gw-calm-banner-icon" />
+              <div className="gw-calm-banner-title">{`建议加载失败：${sugErr}（30s 轮询会自动重拉）`}</div>
+            </div>
+          )
+          : (
+            <div className="gw-calm-banner" data-tone="ok">
+              <CheckCircleOutlined className="gw-calm-banner-icon" />
+              <div>
+                <div className="gw-calm-banner-title">当前无建议：已启用规则均未触发</div>
+                {sugMeta && (
+                  <div className="gw-calm-banner-desc">
+                    <div>{`触发口径 ${sugMeta.trigger}；KEY 分级窗口 ${Math.round(sugMeta.key_tier_window_hours / 24)} 天，规则 1/2/3 窗口 ${sugMeta.window_hours} 小时。`}</div>
+                    <Button size="small" icon={<SlidersOutlined />} style={{ marginTop: 8 }}
+                      onClick={() => { setThFocus(null); setThOpen(true); }}>查看/调整阈值</Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))
         : <List
             size="small"
             dataSource={sug}

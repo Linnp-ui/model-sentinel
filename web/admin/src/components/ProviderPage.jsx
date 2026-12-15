@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Table, Button, Input, InputNumber, Modal, Form, Select, Tag, Space, message, Popconfirm, Typography, Card, Switch, Row, Col } from 'antd';
-import { api, errText, usePoll } from '../api.js';
+import { Table, Button, Input, InputNumber, Modal, Form, Select, Tag, Space, Popconfirm, Typography, Card, Switch, Row, Col } from 'antd';
+import { api, errText, message, modal as antdModal, usePoll } from '../api.js';
 import { wideSticky, TABLE_X } from '../utils.js';
 import { Tip } from '../terms.jsx';
 import Arrow from './Arrow.jsx';
@@ -31,7 +31,7 @@ function ProviderRegistryCard() {
   // 点确定必过本地模型确认：仅「候选全内网」的别名组跳过 L1/L2，标错即安全边界错
   const save = async () => {
     const v = await form.validateFields();
-    Modal.confirm({
+    antdModal.confirm({
       title: '确认本地模型属性',
       content: `「${v.name}」是否为本地模型（内容不出境）= ${v.local ? '是（内网）' : '否（外网）'}；仅当它属于「候选全内网」的别名组时整组跳过 L1/L2，单独点名的内网模型仍照常审查。设错请点取消回去改开关。`,
       okText: '确认无误，保存',
@@ -113,7 +113,7 @@ function ProviderRegistryCard() {
           </Space>) },
       ]} />
       <Modal open={!!modal} title={modal?.row ? `编辑 provider ${modal.row.name}` : '新增 provider'}
-        onOk={save} confirmLoading={saving} onCancel={() => setModal(null)} destroyOnClose width={560}>
+        onOk={save} confirmLoading={saving} onCancel={() => setModal(null)} destroyOnHidden width={560}>
         <Form form={form} layout="vertical" size="small">
           <Form.Item name="name" label="名称" rules={[{ required: true, pattern: /^[A-Za-z0-9_-]+$/, message: '仅字母/数字/_/-' }]}>
             <Input placeholder="如 oneapi" disabled={!!modal?.row} />
@@ -152,7 +152,7 @@ function ProviderRegistryCard() {
       </Modal>
       <Modal open={!!keyModal} title={keyModal ? `配置 ${keyModal.row.api_key_env}（${keyModal.row.name}）` : ''}
         onOk={saveKey} confirmLoading={keyBusy} okText="保存"
-        onCancel={() => { setKeyModal(null); setKeyVal(''); }} destroyOnClose>
+        onCancel={() => { setKeyModal(null); setKeyVal(''); }} destroyOnHidden>
         <Input.Password value={keyVal} onChange={(e) => setKeyVal(e.target.value)}
           placeholder={keyModal?.row?.configured ? '留空保存 = 清除该 key' : 'key 值（至少 8 位）'}
           autoComplete="new-password" onPressEnter={saveKey} />
@@ -226,13 +226,21 @@ function CircuitCard() {
   };
   const rows = Object.entries(data?.providers || {}).map(([name, p]) => ({ name, ...p }));
   const cfg = data?.config || {};
+  const circuitTip = (
+    <div style={{ fontSize: 12, lineHeight: 1.65 }}>
+      <div style={{ marginBottom: 4 }}>
+        熔断器：某个上游连续失败时先「拉闸」不再打它，等一会儿再放探测请求试试；成功了再放行，失败了重新计时。
+      </div>
+      <div style={{ marginBottom: 4 }}>
+        · <b>打开</b>：滑动窗口 <b>{cfg.window_seconds ?? '—'}s</b> 内失败 ≥ <b>{cfg.failure_threshold ?? '—'}</b> 次即 <b>OPEN</b>（熔断键 = provider::模型，别名组候选与点名请求共用一份状态），之后直接 fail-fast 返回 503（不真实出境）；别名组跳过该候选顺延下一候选，点名请求先在候选表内顺延，全部不可用才 503（route_local/block 不切换）。
+      </div>
+      <div>
+        · <b>冷却与恢复</b>：OPEN 后冷却 <b>{cfg.recovery_seconds ?? '—'}s</b>（冷却剩余秒数见下表）自动转 <b>HALF_OPEN</b> 放行探针流量，成功 <b>{cfg.success_threshold ?? '—'}</b> 次回 <b>CLOSED</b>（清空失败计数）；探针再失败立刻重新 OPEN 并重新计时。
+      </div>
+    </div>
+  );
   return (
-    <Card title={<>熔断器<Tip term="circuit" /></>}>
-      {/* 口径说明常驻小字：每格都要能回答「这一格是什么、为什么是这个值」 */}
-      <Typography.Paragraph type="secondary" style={{ fontSize: 'var(--gw-fs-12)', lineHeight: 1.8, marginBottom: 'var(--gw-sp-8)' }}>
-        <div>· <b>打开</b>：滑动窗口 <b>{cfg.window_seconds ?? '—'}s</b> 内失败 ≥ <b>{cfg.failure_threshold ?? '—'}</b> 次即 <b>OPEN</b>（熔断键 = provider::模型，别名组候选与点名请求共用一份状态），该组合之后直接 fail-fast 返回 503（不真实出境）；别名组跳过该候选顺延下一候选，点名请求先在候选表内顺延，全部不可用才 503（route_local/block 不切换）。</div>
-        <div>· <b>冷却与恢复</b>：OPEN 后冷却 <b>{cfg.recovery_seconds ?? '—'}s</b>（冷却剩余秒数见下表）自动转 <b>HALF_OPEN</b> 放行探针流量，成功 <b>{cfg.success_threshold ?? '—'}</b> 次回 <b>CLOSED</b>（清空失败计数）；探针再失败立刻重新 OPEN 并重新计时。</div>
-      </Typography.Paragraph>
+    <Card title={<>熔断器<Tip text={circuitTip} /></>}>
       <Table size="small" sticky={wideSticky()} rowKey="name" className="tbl-circuit" pagination={false} tableLayout="fixed" dataSource={rows}
         scroll={{ x: TABLE_X }}
         columns={[

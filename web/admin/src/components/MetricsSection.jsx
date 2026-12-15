@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Card, Segmented, Space, Typography } from 'antd';
 import UPlotChart, { msAxis, qpsAxis } from '../UPlotChart.jsx';
-import DailyHeatmap, { dailyPointsFromChart } from './DailyHeatmap.jsx';
+import { dailyPointsFromChart } from './DailyHeatmap.jsx';
+import { ActivityRibbon } from './reactbits/index.js';
 import { fetchJson as api } from '../api.js';
 import { avg } from '../utils.js';
 import { Tip } from '../terms.jsx';
@@ -138,7 +139,7 @@ export default function MetricsSection({ hours = 24, focus }) {
        extra={<Space>
          <Segmented size="small" value={chartTab} onChange={setChartTab}
           options={[
-            { label: <span>QPS<Tip term="qps" /></span>, value: 'qps' },
+            { label: <span>{bigWin ? 'RPD' : 'QPS'}<Tip term={bigWin ? undefined : 'qps'} text={bigWin ? 'RPD（Requests Per Day）：按天统计的每日请求数。' : undefined} /></span>, value: 'qps' },
             { label: <span>错误率<Tip text="5xx = 网关或上游自己出错；403 = 被拒绝；429 = 请求太密集被限流。" /></span>, value: 'err' },
             { label: <span>网关延迟分位<Tip term="p95" /></span>, value: 'lat' },
             ...(bigWin ? [] : [{ label: <span>L2<Tip term="l2" /></span>, value: 'l2' }]),
@@ -165,12 +166,23 @@ export default function MetricsSection({ hours = 24, focus }) {
             </Text>
           </div>
             {cur.heatmap ? (
-              <div>
-                <DailyHeatmap points={cur.heatmap} testid="metrics-qps-daily" />
+              <div data-testid="metrics-qps-daily">
+                {cur.heatmap.length ? (
+                  <ActivityRibbon
+                    data={cur.heatmap.map((p) => ({ label: p.day.slice(5), value: p.v }))}
+                    label="RPD"
+                    unit="req"
+                    color="#2563eb"
+                    width="100%"
+                    height={260}
+                    formatValue={(n) => Number(n).toLocaleString('zh-CN')}
+                    className="gw-activity-ribbon"
+                  />
+                ) : <Alert type="info" showIcon message="暂无日请求数据" />}
               </div>
-          ) : (
-            <UPlotChart height={380} yVal={cur.yVal} series={cur.series} />
-          )}
+            ) : (
+              <UPlotChart height={380} yVal={cur.yVal} series={cur.series} />
+            )}
           {cur.second && (
             <div style={{ marginTop: 'var(--gw-sp-12)' }}>
               <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)' }}>{cur.second.label}</Text>

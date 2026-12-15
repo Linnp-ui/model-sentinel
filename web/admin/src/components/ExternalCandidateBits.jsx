@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
-import { AutoComplete, InputNumber, Modal, Form, Select, message } from 'antd';
-import { api, errText } from '../api.js';
+import { AutoComplete, InputNumber, Modal, Form, Select } from 'antd';
+import { api, errText, message } from '../api.js';
 
 // ---------------- 1.1/1.2/1.3 模型配置 ----------------
 // 外部候选表单共享项：Provider 下拉 + 按 provider 拉模型列表供模型自动补全（手输仍可用）。
@@ -76,7 +76,7 @@ export default function ExternalCandidateModal({ open, onOk, onCancel, initial, 
   }, [open, initial]);
 
   return (
-    <Modal title={title} open={open} onCancel={onCancel} destroyOnClose
+    <Modal title={title} open={open} onCancel={onCancel} destroyOnHidden
            okText={okText} cancelText="取消"
            onOk={async () => {
              const v = await form.validateFields();

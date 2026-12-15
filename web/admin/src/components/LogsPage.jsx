@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Card, Table, Button, Select, Space, Tag, Typography, message } from 'antd';
+import { Card, Table, Button, Select, Space, Tag, Typography } from 'antd';
 import { DatabaseOutlined, SearchOutlined } from '@ant-design/icons';
-import { api, errText, RANGES } from '../api.js';
+import { api, errText, message, RANGES } from '../api.js';
 import { wideSticky, patchHashQuery, TABLE_X } from '../utils.js';
 import { ACTION_INFO } from '../ruleNames.jsx';
 

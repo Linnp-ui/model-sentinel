@@ -2053,8 +2053,9 @@ def events_api(hours: int = 24):
             kinds.append("l2_unavailable")
         if not kinds:
             continue
+        raw_ts = str(r.get("ts") or r.get("time") or "")
         try:
-            ts = _dt.datetime.strptime(str(r.get("ts") or "")[:16], "%Y-%m-%d %H:%M")
+            ts = _dt.datetime.strptime(raw_ts[:16], "%Y-%m-%d %H:%M")
         except Exception:
             continue
         b = by_hour.get(ts.strftime("%Y-%m-%d %H:00"))
@@ -2063,7 +2064,7 @@ def events_api(hours: int = 24):
             if b is not None:
                 b[k] += 1
         recent.append({
-            "ts": str(r.get("ts") or ""),
+            "ts": raw_ts,
             "kinds": kinds,
             "action": r.get("action") or "",
             "rule": r.get("rule") or "",
@@ -2111,7 +2112,7 @@ def rule_hits_api(hours: int = 168):
         a["count"] += 1
         act = r.get("action") or ""
         a["actions"][act] = a["actions"].get(act, 0) + 1
-        ts = str(r.get("ts") or "")
+        ts = str(r.get("ts") or r.get("time") or "")
         if ts > a["last_seen"]:
             a["last_seen"] = ts
     items = sorted(agg.values(), key=lambda x: -x["count"])
@@ -2739,7 +2740,9 @@ def register_sse_stop() -> None:
     主线程，signal.signal 会抛 ValueError，测试态直接跳过。"""
     if threading.current_thread() is not threading.main_thread():
         return
-    signal.signal(signal.SIGUSR1, lambda *_args: sse_stop.set())
+    sig = getattr(signal, "SIGUSR1", None)
+    if sig is not None:
+        signal.signal(sig, lambda *_args: sse_stop.set())
 
 
 def _status_snapshot() -> dict:

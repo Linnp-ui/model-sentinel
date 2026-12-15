@@ -26,6 +26,8 @@ export default defineConfig({
     // 本地开发代理到本机网关，避免 CORS
     proxy: {
       '/admin/api': 'http://127.0.0.1:8080',
+      '/admin/metrics': 'http://127.0.0.1:8080',
+      '/admin/audit': 'http://127.0.0.1:8080',
     },
   },
 });

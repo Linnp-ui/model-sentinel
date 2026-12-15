@@ -59,11 +59,19 @@ from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Redirect
 
 from fastapi.staticfiles import StaticFiles
 
+from mimetypes import guess_type
+
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from starlette.concurrency import run_in_threadpool
 
+from starlette.datastructures import Headers
+
 from starlette.middleware.gzip import GZipMiddleware
+
+from starlette.staticfiles import NotModifiedResponse
+
+import stat
 
 
 from .inspection import inspect_text
@@ -187,6 +195,15 @@ async def _validation_zh(request: Request, exc: RequestValidationError):
         from src.gateway.admin_api import _verrors
         return JSONResponse(status_code=422, content={"detail": _verrors(exc)})
     return await request_validation_exception_handler(request, exc)
+
+
+@app.exception_handler(Exception)
+async def _unhandled_err(request: Request, exc: Exception):
+    # 数据/管理接口兜底：未捕获异常统一返回 JSON 500（不泄漏堆栈）；HTTPException 交给 FastAPI 默认处理
+    if isinstance(exc, HTTPException):
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=getattr(exc, "headers", None))
+    logging.getLogger("gateway").exception("unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "服务端内部错误，请稍后重试"})
 
 
 # P2: middleware 抓 HTTP 响应码, set_current_status() 写到 ContextVar;
@@ -4061,13 +4078,51 @@ app.include_router(_audit_router.router)
 
 
 class _AdminStaticFiles(StaticFiles):
-    """管理台静态资源缓存头。
+    """管理台静态资源缓存头 + 预压缩 .gz 直出。
 
     assets/ 下全是内容哈希文件名（index-XXX.js / Page-XXX.js）⇒ immutable 长缓存：
     换构建即换 hash，浏览器不可能拿到旧 chunk（文件名变了就是新资源）。
     其余（index.html 等入口）no-cache：入口必须每次重取，否则旧入口会引用
     已被新构建删掉的旧 chunk → 404（同 /admin/app 路由注释）。
     """
+
+    @staticmethod
+    def _accepts_gzip(request_headers) -> bool:
+        for part in request_headers.get("accept-encoding", "").lower().split(","):
+            token, _, params = part.partition(";")
+            if token.strip() != "gzip":
+                continue
+            for param in params.split(";"):
+                k, _, v = param.partition("=")
+                if k.strip() == "q":
+                    try:
+                        return float(v.strip()) > 0
+                    except ValueError:
+                        return False
+            return True
+        return False
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        request_headers = Headers(scope=scope)
+        # Range 请求走原始文件，避免预压缩整包与字节范围语义冲突
+        if not request_headers.get("range") and self._accepts_gzip(request_headers) and str(full_path).endswith((".js", ".css")):
+            gz_path = str(full_path) + ".gz"
+            try:
+                gz_stat = os.stat(gz_path)
+            except OSError:
+                gz_stat = None
+            if gz_stat is not None and stat.S_ISREG(gz_stat.st_mode):
+                response = FileResponse(
+                    gz_path, status_code=status_code, stat_result=gz_stat,
+                    media_type=guess_type(str(full_path))[0] or "text/plain",
+                    headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+                )
+                if self.is_not_modified(response.headers, request_headers):
+                    return NotModifiedResponse(response.headers)
+                return response
+        response = super().file_response(full_path, stat_result, scope, status_code=status_code)
+        response.headers["Vary"] = "Accept-Encoding"
+        return response
 
     async def get_response(self, path, scope):
         resp = await super().get_response(path, scope)
