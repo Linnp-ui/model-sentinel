@@ -41,10 +41,10 @@
 
 - **文件维度预检**：xlsx 表名/表头/内容、PDF 文本层/水印、docx、图片 OCR（tesseract/paddle，
   缺引擎 fail-closed 转本地，绝不静默放行）；扩展名不可信，按 magic bytes 嗅探
-- **对外模型名 `Auto-AB` / `local-model`**：`/v1/models` 只暴露这两个可发现的对话模型
-  （`AI_GATEWAY_PUBLIC_MODELS` 白名单只收窄**可发现性**，不影响点名调用）；`Auto-AB` 是
-  别名组，按本轮任务复杂度（1 轻 / 2 中 / 3 重）由 L2 小模型选头，会话级档位粘性只升不降；
-  `local-model` 单候选直连本地（内容不出境）
+- **对外模型名（按部署配置，如 `Auto-AB` / `local-model`）**：`/v1/models` 暴露别名组/内网 chat 模型/用户自注册模型，
+  再由 `AI_GATEWAY_PUBLIC_MODELS` 白名单收窄**可发现性**（不影响点名调用）；`Auto-AB` 类
+  别名组按本轮任务复杂度（1 轻 / 2 中 / 3 重）由 L2 小模型选头，会话级档位粘性只升不降；
+  `local-model` 类单候选可直连本地（内容不出境）
 - **L2 常开语义复核**：`AI_GATEWAY_L2_ALWAYS=true` 时所有 L1 放行请求都送 L2——risk=0 的
   语义泄密 L1 完全打不中（实测回放 120 条 risk=0 放行文本，4 条被 L2 判密），代价 +~230ms/请求
 - **错误返回体统一**：成功看顶层 `model`（实际模型）+ `gateway.action/local/policy_rule`；
@@ -58,8 +58,6 @@
   切换影子权重；管理台 L2 页含影子趋势/分歧标注/导出；`scripts/l2_check.py` 一条命令体检候选版本
 - **会话级机密粘性**：`X-Session-ID` 下文件/内联图命中机密后，同会话后续请求强制本地
 - **协议桥**：OpenAI chat / Anthropic Messages / OpenAI Responses 互转，推理流（reasoning）透传
-- **HTTPS + 内网 CA**：uvicorn 直结 TLS（自签内网 CA），`/ca.crt` `/ca.crl` 提供证书与吊销列表下载，
-  客户端一次性装 CA 即免浏览器告警（见 `docs/https-cert-install.md`）
 - **运维**：三态熔断（provider + prov::model 两级）、令牌桶限流（客户端级 + **模型级全局 RPM**：
   `model_policy.model_limits`，按最终路由到的模型计，别名/前缀重写不逃限，超限 429）、
   外发域名/路径白名单（`AI_GATEWAY_STRICT_EGRESS`）、24h 指标环 + Prometheus `/admin/metrics`
@@ -103,10 +101,10 @@ cp .env.example .env        # OLLAMA_MOCK=true，AI_GATEWAY_ADMIN_PASSWORD=<你�
 ## 验证
 
 ```bash
-# 普通对话 -> allow 外网
+# 普通对话 -> allow 外网（model 用对外别名，如 Auto-AB；点名未暴露名也可路由）
 curl -s http://localhost:8080/v1/chat/completions -H "Authorization: Bearer <你的key>" \
   -H "Content-Type: application/json" \
-  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"总结CAP定理"}]}'
+  -d '{"model":"Auto-AB","messages":[{"role":"user","content":"总结CAP定理"}]}'
 # -> "gateway":{"action":"allow","policy_rule":"default_allow"}
 
 # 财务表格 -> route_local 内网（自备一张含 姓名/身份证号/工资 列的 xlsx）
@@ -140,12 +138,13 @@ src/gateway/       网关主服务（main 核心请求管道 + health/static/met
 tests/             pytest 套件（零出境隔离，fixtures/ 含图纸 PDF 与安全测试集 jsonl）
 static/            管理台前端构建产物（/admin 直服，须与 web/admin 同提交）
 web/admin/         管理台前端源码（React+antd+uPlot，npm run build 输出到 static/admin）
-docs/              用户说明书 / 管理台操作手册 / 内网 CA 安装说明（docs/https-cert-install.md）
+docs/              用户说明书 / 管理台操作手册
 scripts/           内网 vLLM/Laya systemd 模板、L2 数据集/微调/评估（OOD/留出）、
                    候选体检 l2_check.py、标注挖掘 mine_audit_labels.py、影子轮次 shadow_pulse.py、灰区灌数
 policy.yaml        策略（priority 升序命中即停，Pydantic 强校验）
 routing.yaml       provider 注册表（密钥只存 env 变量名，${VAR:default} 展开）
-model_policy.yaml  外网候选/内网模型/模型限流(model_limits)/负载均衡
+model_policy.yaml  外网候选/内网模型/模型限流(model_limits)/review_model/负载均衡
+l2_overrides.yaml  L2 运行时覆盖
 l2_overrides.yaml  L2 运行时覆盖
 docker-compose.yml / Dockerfile
 .env.example       配置模板（.env 不入库）
@@ -156,13 +155,14 @@ docker-compose.yml / Dockerfile
 | priority | 规则 | 行为 |
 |---|---|---|
 | 3 | block_secrets | AKIA/PEM私钥/ghp_/sk-ant/sk-32hex/aws_secret -> block（压过全部 route_local；`on_block: fallback_local` 时降本地） |
+| 4 | session_route_local | 会话已判密（机密文件/纯文本 L1 命中/L2 判密）-> 同会话后续请求本地 |
 | 5 | tainted_file_ref | 正文提及已判密文件名 -> 本地 |
-| 10 | financial_local_only | 表头/表名/文件名财务关键词 -> 本地 |
-| 12 | session_route_local | 会话已判密 -> 本地 |
-| 13 | unparsed_binary_route_local | 解析不出的二进制 -> 本地（fail-closed） |
+| 10 | financial_local_only | 表头/表名/文件名/正文财务关键词 -> 本地 |
+| 13 | unparsed_binary_route_local | 解析不出的二进制（magic/解析失败）-> 本地（fail-closed） |
+| 14 | remote_attachment_route_local | 远端 URL 附件（字节不过网关，内容不可检）-> 本地（fail-closed） |
 | 20 | pii_weighted_route_local | PII 加权评分 >= 60 -> 本地 |
 | 30 | ocr_empty_image_route_local | OCR 空结果图片 -> 本地（fail-closed） |
-| 40 | drawing_local_only | 扩展名/水印/内容含"机密/图纸" -> 本地 |
+| 40 | drawing_local_only | CAD 扩展名/水印/内容含"机密/图纸"等 -> 本地 |
 | 100 | default_allow | 放行外网 |
 
 ## 安全基线
