@@ -39,7 +39,7 @@ M5（别名候选选择）：
 M6（运维留痕）：
 
 状态条：
-  GET    /admin/api/status/stream            SSE，每 60s 推 health/circuit/l2/audit 聚合
+  GET    /admin/api/status/stream            SSE，每 10s 推 health/circuit/l2/audit 聚合
 """
 from __future__ import annotations
 
@@ -2772,7 +2772,7 @@ def _status_snapshot() -> dict:
 
 @router.get("/status/stream")
 async def status_stream():
-    """管理台顶部状态条 SSE：每 60s 推一份 /health + 熔断 + L2 + 审计聚合。
+    """管理台顶部状态条 SSE：每 10s 推一份 /health + 熔断 + L2 + 审计聚合。
 
     取代前端 4 个 fetch 的轮询；派生（五灯/覆盖率/异常判定）仍在前端算，
     与聚合口径同源。手动刷新 = 断开重连（EventSource 断线自带重连）。
@@ -2790,7 +2790,7 @@ async def status_stream():
             except Exception as e:  # 单次聚合失败不掐流，下一拍重试
                 yield f"data: {json.dumps({'error': repr(e)[:200]}, ensure_ascii=False)}\n\n"
             try:
-                await asyncio.wait_for(sse_stop.wait(), timeout=60)
+                await asyncio.wait_for(sse_stop.wait(), timeout=10)
             except asyncio.TimeoutError:
                 continue  # 到点没停机信号，下一拍
             return  # 停机：流正常收尾（chunked 终止块照发），EventSource 自动重连

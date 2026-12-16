@@ -1,0 +1,67 @@
+.gw-radar {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  background: transparent;
+  border-radius: 50%;
+  box-shadow: 2px 2px 6px rgba(0,0,0,0.35);
+  border: 1px solid #333;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: 0 0 auto;
+  --gw-radar-color: seagreen;
+}
+.gw-radar::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  background: transparent;
+  border: 1px dashed #555;
+  border-radius: 50%;
+}
+.gw-radar::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px dashed #555;
+}
+.gw-radar span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 50%;
+  height: 100%;
+  background: transparent;
+  transform-origin: top left;
+  animation: gw-radar-sweep 2s linear infinite;
+  border-top: 1px dashed #fff;
+}
+.gw-radar span::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--gw-radar-color);
+  transform-origin: top left;
+  transform: rotate(-55deg);
+  filter: blur(4px) drop-shadow(2px 2px 2px var(--gw-radar-color));
+}
+.gw-radar.is-warn { --gw-radar-color: #f59e0b; }
+.gw-radar.is-err { --gw-radar-color: #ef4444; }
+.gw-radar.is-err span,
+.gw-radar.is-warn span { animation-duration: 3s; }
+.gw-radar.is-off span { animation-play-state: paused; opacity: 0.35; }
+.gw-radar.is-off { --gw-radar-color: #888; box-shadow: none; }
+@keyframes gw-radar-sweep {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gw-radar span { animation: none; }
+}

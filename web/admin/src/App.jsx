@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useState, useCallback, useRef, Component } from 'react';
-import { Layout, Tag, Tooltip, Typography, Spin, Button, Alert, Space } from 'antd';
+import { Layout, Tag, Tooltip, Typography, Spin, Button, Alert, Space, Popover } from 'antd';
 import { ThemeToggle, useTheme } from './theme.jsx';
 import { AnimatedContent, StaggeredMenu } from './components/reactbits/index.js';
-import CommandPalette from './components/CommandPalette.jsx';
+import GatewayRadar from './components/reactbits/GatewayRadar.jsx';
 import {
   KeyOutlined, StopOutlined, ApiOutlined, LockOutlined, BarChartOutlined,
-  FileSearchOutlined, CloudServerOutlined, SearchOutlined,
+  FileSearchOutlined, CloudServerOutlined,
   AuditOutlined, DashboardOutlined, SafetyCertificateOutlined, ExperimentOutlined,
 } from '@ant-design/icons';
 
@@ -81,81 +81,55 @@ function StatusBar() {
   if (!st) return null;
   // 单行状态：L2 / 外网 / 内网 / 熔断 / 审计 并排，无流程图；节点色=状态，tooltip=详情
   const node = (tone, critical, tip, children) => {
-    const colorMap = {
-      ok: 'var(--gw-text-2)',
-      info: 'var(--gw-primary)',
-      warn: 'var(--gw-orange-text)',
-      err: 'var(--gw-red-text)',
-    };
-    if (tone === 'warn' || tone === 'err') {
-      return (
-        <Tooltip title={tip}>
-          <Tag
-            color={tone === 'err' ? 'red' : 'orange'}
-            className={critical ? 'status-critical' : undefined}
-            style={{ marginInlineEnd: 0, borderRadius: 6, padding: '0 var(--gw-sp-8)', fontSize: 'var(--gw-fs-12)' }}
-          >
-            {children}
-          </Tag>
-        </Tooltip>
-      );
-    }
+    const tagColor = { ok: 'green', info: 'blue', warn: 'orange', err: 'red' }[tone] || 'default';
     return (
       <Tooltip title={tip}>
-        <span
-          className="gw-tabular"
-          style={{
-            color: colorMap[tone] || 'var(--gw-text-2)',
-            fontSize: 'var(--gw-fs-12)',
-            fontWeight: 500,
-            cursor: 'help',
-            whiteSpace: 'nowrap',
-          }}
+        <Tag
+          color={tagColor}
+          className={critical ? 'status-critical' : undefined}
+          style={{ marginInlineEnd: 0, borderRadius: 6, padding: '0 var(--gw-sp-8)', fontSize: 'var(--gw-fs-12)', cursor: 'help' }}
         >
           {children}
-        </span>
+        </Tag>
       </Tooltip>
     );
   };
-  return (
-    <div className="app-statusbar" style={{ display: 'flex', alignItems: 'center', gap: 'var(--gw-sp-8)', padding: '5px var(--gw-sp-24)',
-      borderBottom: '1px solid var(--gw-border)', flexWrap: 'wrap' }}>
-      <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
-      <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)' }}>网关运行状态</Text>
-      <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)', opacity: 0.45 }} aria-hidden="true">·</Text>
+  // 内网子状态按需求保持静态展示，不参与总体告警色
+  const tone = (st.open.length || !st.l2On || (st.auditBad && !st.dropped))
+    ? 'err' : ((st.extMissing.length || st.extDown.length || st.dropped > 0) ? 'warn' : 'ok');
+  const radarTitle = tone === 'err' ? '网关运行中（有异常）' : tone === 'warn' ? '网关运行中（有告警）' : '网关运行中';
+  const content = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 140, alignItems: 'center' }}>
       {node(st.l2On ? 'ok' : 'err', !st.l2On,
         `内容审查小模型（L2：判断内容是不是机密）｜当前用 ${st.l2Backend}｜影子 ${st.l2Backend === 'laya' ? '不适用（laya 即主判）' : (st.l2Shadow ? '开（并行打标，不改路由）' : '关')}｜审查小模型不可用时按配置放行或转内网`,
         `L2 审查 ${st.l2Backend}${st.l2On && st.l2Shadow && st.l2Backend !== 'laya' ? ' (影子开)' : ''}`)}
-      <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)', opacity: 0.45 }} aria-hidden="true">·</Text>
       {node((st.extMissing.length || st.extDown.length) ? 'warn' : 'ok', false,
-        [st.extDown.length
-          ? `外网模型服务连不上（上游或网络问题，30s 探测一次）：${st.extDownTip.join('、')}`
-          : '',
-          st.extMissing.length
-            ? `这几个外网服务还没配网关用的 key：${st.extMissing.join(', ')}（到「Provider 管理」页可一键配置）`
-            : (!st.extDown.length ? '全部外网 provider 在线且 key 已配置' : ''),
+        [st.extDown.length ? `外网模型服务连不上（上游或网络问题，30s 探测一次）：${st.extDownTip.join('、')}` : '',
+          st.extMissing.length ? `这几个外网服务还没配网关用的 key：${st.extMissing.join(', ')}（到「Provider 管理」页可一键配置）` : (!st.extDown.length ? '全部外网 provider 在线且 key 已配置' : ''),
         ].filter(Boolean).join('；'),
         `外网 key ${st.extTotal - st.extMissing.length}/${st.extTotal}${st.extDown.length ? ` 失联:${st.extDown.join(',')}` : ''}`)}
-      <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)', opacity: 0.45 }} aria-hidden="true">·</Text>
-      {node((st.localDown.length || st.localMissing.length) ? 'err' : 'info',
-        st.localDown.length > 0 || st.localMissing.length > 0,
-        st.localDown.length
-          ? `内网模型服务连不上（模型没起来，30s 探测一次）：${st.localDownTip.join('、')}`
-          : st.localMissing.length
-            ? `这几个内网服务还没填地址（缺 base_url）：${st.localMissing.join(', ')}`
-            : '内网 provider 均已配置且在线',
-        `内网 ${st.localName}${st.localDown.length ? ` 失联:${st.localDown.join(',')}` : st.localMissing.length ? ` 缺${st.localMissing.join(',')}` : ''}`)}
-      <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)', opacity: 0.45 }} aria-hidden="true">·</Text>
+      {node('info', false,
+        `默认内网 provider：${st.localName}`,
+        `内网 ${st.localName}`)}
       {st.open.length
         ? node('err', true, `熔断中：${st.open.join(', ')}`, `熔断/恢复中 ${st.open.length}（${st.open.join(', ')}）`)
         : node('ok', false, '无熔断中', '熔断正常')}
-      <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)', opacity: 0.45 }} aria-hidden="true">·</Text>
       {node(st.dropped > 0 ? 'warn' : st.auditBad ? 'err' : 'ok',
         st.dropped > 0 || st.auditBad, `审计日志（每次调用的记录）写入情况：${st.auditTip}`,
         st.dropped > 0 ? `审计丢行 ${st.dropped}` : st.auditBad ? '审计/DB 异常' : '审计/DB 正常')}
-      {syncErr ? node('err', true, `控制台同步失败：${syncErr}`, '同步失败') : null}
-      </span>
     </div>
+  );
+  return (
+    <span className="app-statusbar" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginLeft: 24 }}>
+      <Popover content={content} trigger="click" placement="bottomLeft">
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+          <GatewayRadar title={radarTitle} tone={tone} />
+          <Text type="secondary" style={{ fontSize: 'var(--gw-fs-12)', whiteSpace: 'nowrap' }}>网关运行状态</Text>
+          <Text type="secondary" style={{ fontSize: 10, lineHeight: 1 }}>▾</Text>
+        </span>
+      </Popover>
+      {syncErr ? node('err', true, `控制台同步失败：${syncErr}`, '同步失败') : null}
+    </span>
   );
 }
 
@@ -261,8 +235,7 @@ const readPage = () => {
 
 export default function App() {
   const [page, setPage] = useState(readPage);
-  const { mode, isDark, setMode } = useTheme();
-  const [cmdOpen, setCmdOpen] = useState(false);
+  const { isDark } = useTheme();
   useEffect(() => {
     try {
       const u = new URL(window.location.href);
@@ -276,16 +249,6 @@ export default function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  useEffect(() => {
-    const onKey = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCmdOpen((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
   // 路由切换后 content 懒加载/布局异步渲染，浏览器默认不滚动到顶部，导致定位错位：
   // 切页统一回顶，避免停留在上一页滚动高度
   useEffect(() => {
@@ -298,9 +261,6 @@ export default function App() {
     ariaLabel: `前往${it.label}`,
     onClick: () => nav(it.key),
   }));
-  const toggleTheme = () => {
-    setMode(mode === 'dark' ? 'light' : 'dark');
-  };
   const Page = PAGES[page];
   // 顶栏真 fixed（sticky 每帧重算会抖，见侧边栏同因）：高度实测，内容区 paddingTop 让位，换行增高自动跟
   const topRef = useRef(null);
@@ -336,28 +296,17 @@ export default function App() {
         {/* 顶部常驻块：标题在上、状态条在下。真 fixed（sticky 滚动抖），高度实测后内容区让位。 */}
         <div className="app-topbar" ref={topRef} style={{ left: 0 }}>
         <Header className="app-header" style={{ background: 'var(--gw-surface)', borderBottom: '1px solid var(--gw-border)',
-          fontSize: 'var(--gw-fs-18)', height: 48, lineHeight: '48px', display: 'flex', alignItems: 'center', padding: '0px var(--gw-sp-24) 0px 132px' }}>
+          fontSize: 'var(--gw-fs-18)', height: 48, lineHeight: '48px', display: 'flex', alignItems: 'center', padding: '0px var(--gw-sp-24) 0px 100px' }}>
           {/* 当前页图标（派生自侧边栏菜单）在标题左侧 */}
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--gw-sp-8)' }}>
             {PAGE_ICONS[page]}{PAGE_TITLES[page]}
           </span>
+          <StatusBar />
           {/* 各页工具栏插槽（StatsPage 用 Portal 把控件挂到标题右边，随页卸载自动清空） */}
           <div id="page-toolbar-slot" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', marginRight: 10 }} />
-          <button
-            type="button"
-            className="gw-cmd-trigger"
-            aria-label="打开快速跳转与策略干跑面板"
-            onClick={() => setCmdOpen(true)}
-            style={{ marginRight: 6 }}
-          >
-            <SearchOutlined />
-            <span>快速跳转</span>
-            <span className="gw-cmd-kbd">⌘K</span>
-          </button>
           {/* 主题切换（浅色 / 深色） */}
           <ThemeToggle />
         </Header>
-        <StatusBar />
         </div>
         <Content style={{ padding: 'var(--gw-sp-8) 0', minWidth: 1200 }}>
           <Suspense fallback={<div style={{ padding: 64, textAlign: 'center' }}><Spin /></div>}>
@@ -368,12 +317,6 @@ export default function App() {
           </Suspense>
         </Content>
       </Layout>
-      <CommandPalette
-        open={cmdOpen}
-        onClose={() => setCmdOpen(false)}
-        onNavigate={nav}
-        onToggleTheme={toggleTheme}
-      />
     </Layout>
   );
 }
